@@ -40,6 +40,18 @@ public class RondaAlarmaPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void posponer(PluginCall call) {
+        if (AlarmaService.sonando) AlarmaService.posponer(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void cancelarPospuesta(PluginCall call) {
+        Alarmas.cancelarPospuesta(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
     public void estado(PluginCall call) {
         JSObject r = new JSObject();
         r.put("notificaciones", notifOk());

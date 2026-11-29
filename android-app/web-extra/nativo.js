@@ -41,6 +41,7 @@ const Nativa = {
 
   async programar(forzar) {
     if (!this.activa || typeof listo === "undefined" || !listo) return;
+    try { this.revisarPospuesta(); } catch (e) {}
     let lista;
     try { lista = this.calcular(); } catch (e) { return; }
     const firma = JSON.stringify(lista);
@@ -49,6 +50,14 @@ const Nativa = {
   },
 
   parar() { if (this.activa) this.plugin.stop().catch(() => {}); },
+  posponer(hora) { if (this.activa) { this.pospuso = Date.now(); this.pospHora = hora; this.plugin.posponer().catch(() => {}); } },
+  pospuso: 0, pospHora: null,
+  /* Si mientras tanto se registró la ronda, la alarma pospuesta ya no suena */
+  revisarPospuesta() {
+    if (!this.activa || !this.pospHora || Date.now() - this.pospuso > 15 * 60000) return;
+    const r = rondasDe(today()).find((x) => x.hora === this.pospHora);
+    if (!r || !r.items.some((t) => abierta(estado(t)))) { this.pospHora = null; this.plugin.cancelarPospuesta().catch(() => {}); }
+  },
 };
 
 /* Engancha la alarma nativa con la app web */
@@ -57,12 +66,18 @@ const Nativa = {
   // Si la alarma del sistema ya está sonando, la app no suma su propio sonido de ronda
   const playWeb = Sound.play.bind(Sound);
   Sound.play = function (kind) {
-    if (kind === "ronda" && Nativa.activa && Alarm.activa && !Alarm.activa.prueba) { this.vibrar(kind); return; }
+    const a = Alarm.activa;
+    // Si es la alarma pospuesta y el sistema también la pospuso, suena la del sistema
+    const nativaSuena = a && !a.prueba && (a.pospuesta ? Date.now() - Nativa.pospuso < 15 * 60000 : kind === "ronda");
+    if (Nativa.activa && nativaSuena) { this.vibrar(kind); return; }
     return playWeb(kind);
   };
   // Cuando alguien apaga la alarma en la app, se apaga también la del sistema
   const stopWeb = Sound.stop.bind(Sound);
   Sound.stop = function () { stopWeb(); Nativa.parar(); };
+  // "Posponer 10 minutos" en la app pospone también la alarma del sistema
+  const posponerWeb = Alarm.posponer.bind(Alarm);
+  Alarm.posponer = function (n) { if (this.activa && !this.activa.prueba) Nativa.posponer(this.activa.hora); return posponerWeb(n); };
   // Recalcular seguido (cada vez que cambia algo, el cálculo da distinto y se reprograma)
   setInterval(() => Nativa.programar(), 15000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") Nativa.programar(true); else setTimeout(() => Nativa.programar(true), 1500); });

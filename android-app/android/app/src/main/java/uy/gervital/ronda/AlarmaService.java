@@ -26,6 +26,8 @@ import androidx.core.app.ServiceCompat;
 public class AlarmaService extends Service {
     static final String SONAR = "uy.gervital.ronda.SONAR";
     static final String PARAR = "uy.gervital.ronda.PARAR";
+    static final String POSPONER = "uy.gervital.ronda.POSPONER";
+    static final int POSPONER_MIN = 10;
     static final int NOTIF = 4242;
     static final long TOPE_MS = 10 * 60 * 1000;
     static volatile boolean sonando = false;
@@ -45,8 +47,19 @@ public class AlarmaService extends Service {
         try { ctx.startService(s); } catch (Exception e) { ctx.stopService(new Intent(ctx, AlarmaService.class)); }
     }
 
+    static void posponer(Context ctx) {
+        Intent s = new Intent(ctx, AlarmaService.class);
+        s.setAction(POSPONER);
+        try { ctx.startService(s); } catch (Exception e) { Alarmas.posponer(ctx, tituloActual, textoActual, POSPONER_MIN); parar(ctx); }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && POSPONER.equals(intent.getAction())) {
+            Alarmas.posponer(this, tituloActual, textoActual, POSPONER_MIN);
+            terminar();
+            return START_NOT_STICKY;
+        }
         if (intent == null || PARAR.equals(intent.getAction())) {
             terminar();
             return START_NOT_STICKY;
@@ -60,10 +73,12 @@ public class AlarmaService extends Service {
         PendingIntent full = PendingIntent.getActivity(this, 1, pantalla, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Intent apagar = new Intent(this, AlarmaService.class).setAction(PARAR);
         PendingIntent pApagar = PendingIntent.getService(this, 2, apagar, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent posp = new Intent(this, AlarmaService.class).setAction(POSPONER);
+        PendingIntent pPosp = PendingIntent.getService(this, 3, posp, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         Notification n = new NotificationCompat.Builder(this, Alarmas.CANAL)
             .setSmallIcon(R.drawable.ic_stat_ronda)
-            .setColor(0xFF86428F)
+            .setColor(0xFF2E1634)
             .setContentTitle(tituloActual)
             .setContentText(textoActual)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(textoActual))
@@ -74,6 +89,7 @@ public class AlarmaService extends Service {
             .setAutoCancel(false)
             .setContentIntent(full)
             .setFullScreenIntent(full, true)
+            .addAction(0, "Posponer 10 minutos", pPosp)
             .addAction(0, "Apagar", pApagar)
             .build();
 

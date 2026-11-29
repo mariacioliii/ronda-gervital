@@ -1,4 +1,4 @@
-// Copia la app simple (../simple) a www/ y le suma el puente con la alarma nativa de Android.
+// Copia Ronda (../ronda3) a www/ y le suma el puente con la alarma nativa de Android.
 import { cpSync, rmSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const www = join(raiz, "www");
 rmSync(www, { recursive: true, force: true });
-cpSync(join(raiz, "..", "simple"), www, { recursive: true });
+cpSync(join(raiz, "..", "ronda3"), www, { recursive: true });
 rmSync(join(www, "sw.js"), { force: true }); // dentro de la app no hace falta service worker
 copyFileSync(join(raiz, "web-extra", "nativo.js"), join(www, "js", "nativo.js"));
 

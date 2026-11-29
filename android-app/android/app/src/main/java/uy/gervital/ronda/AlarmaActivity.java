@@ -45,35 +45,38 @@ public class AlarmaActivity extends Activity {
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
     private void armar() {
+        int noche = Color.parseColor("#2E1634");
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER);
-        col.setBackgroundColor(Color.parseColor("#86428F"));
-        col.setPadding(dp(28), dp(48), dp(28), dp(48));
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setBackgroundColor(noche);
+        col.setPadding(dp(24), dp(40), dp(24), dp(24));
 
         TextView k = new TextView(this);
-        k.setText("RONDA DE MEDICACIÓN");
-        k.setTextColor(Color.parseColor("#F3E3F5"));
-        k.setTextSize(16);
-        k.setLetterSpacing(0.12f);
-        k.setGravity(Gravity.CENTER);
+        k.setText("●  RONDA DE MEDICACIÓN");
+        k.setTextColor(Color.parseColor("#CDBBD1"));
+        k.setTextSize(13);
+        k.setLetterSpacing(0.14f);
+        k.setGravity(Gravity.START);
 
         TextView t = new TextView(this);
-        t.setText(AlarmaService.tituloActual);
+        t.setText(horaDe(AlarmaService.tituloActual));
         t.setTextColor(Color.WHITE);
-        t.setTextSize(40);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextSize(88);
+        t.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        t.setLetterSpacing(-0.04f);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(0, dp(18), 0, dp(14));
 
         TextView c = new TextView(this);
         c.setText(AlarmaService.textoActual);
-        c.setTextColor(Color.WHITE);
-        c.setTextSize(22);
+        c.setTextColor(Color.parseColor("#E6DAE8"));
+        c.setTextSize(20);
         c.setGravity(Gravity.CENTER);
-        c.setPadding(0, 0, 0, dp(48));
+        c.setPadding(0, dp(10), 0, 0);
 
-        Button ver = boton("Ver la ronda", Color.WHITE, Color.parseColor("#4A1F52"));
+        Button posp = boton("Posponer 10 minutos", Color.WHITE, noche, 21);
+        posp.setOnClickListener(v -> { AlarmaService.posponer(this); finish(); });
+        Button ver = boton("Ver la ronda", Color.TRANSPARENT, Color.WHITE, 19);
         ver.setOnClickListener(v -> {
             AlarmaService.parar(this);
             Intent it = new Intent(this, MainActivity.class);
@@ -81,29 +84,46 @@ public class AlarmaActivity extends Activity {
             startActivity(it);
             finish();
         });
-        Button apagar = boton("Apagar alarma", Color.TRANSPARENT, Color.WHITE);
+        TextView apagar = new TextView(this);
+        apagar.setText("Apagar");
+        apagar.setTextColor(Color.parseColor("#A897AC"));
+        apagar.setTextSize(14);
+        apagar.setGravity(Gravity.CENTER);
+        apagar.setPadding(dp(24), dp(14), dp(24), dp(6));
         apagar.setOnClickListener(v -> { AlarmaService.parar(this); finish(); });
 
-        col.addView(k);
-        col.addView(t);
-        col.addView(c);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(68));
-        lp.bottomMargin = dp(14);
-        col.addView(ver, lp);
-        col.addView(apagar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(68)));
+        col.addView(k, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout medio = new LinearLayout(this);
+        medio.setOrientation(LinearLayout.VERTICAL);
+        medio.setGravity(Gravity.CENTER);
+        medio.addView(t);
+        medio.addView(c);
+        col.addView(medio, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(72));
+        lp.bottomMargin = dp(10);
+        col.addView(posp, lp);
+        col.addView(ver, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(60)));
+        col.addView(apagar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(col);
     }
 
-    private Button boton(String texto, int fondo, int letra) {
+    /** "Ronda de las 16:20" → "16:20" (si no hay hora, deja el título como está) */
+    private static String horaDe(String titulo) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2}:\\d{2})").matcher(titulo == null ? "" : titulo);
+        return m.find() ? m.group(1) : (titulo == null ? "" : titulo);
+    }
+
+    private Button boton(String texto, int fondo, int letra, int tam) {
         Button b = new Button(this);
         b.setText(texto);
         b.setAllCaps(false);
-        b.setTextSize(22);
+        b.setTextSize(tam);
         b.setTextColor(letra);
+        b.setStateListAnimator(null);
         GradientDrawable g = new GradientDrawable();
         g.setColor(fondo);
-        g.setCornerRadius(dp(34));
-        if (fondo == Color.TRANSPARENT) g.setStroke(dp(2), Color.WHITE);
+        g.setCornerRadius(dp(40));
+        if (fondo == Color.TRANSPARENT) g.setStroke(dp(1), Color.parseColor("#66FFFFFF"));
         b.setBackground(g);
         return b;
     }

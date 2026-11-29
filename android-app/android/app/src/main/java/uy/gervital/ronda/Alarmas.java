@@ -74,6 +74,33 @@ public final class Alarmas {
         }
     }
 
+    /** Si ya se registró la ronda, la alarma pospuesta no tiene que sonar. */
+    static void cancelarPospuesta(Context ctx) {
+        Intent it = new Intent(ctx, AlarmaReceiver.class);
+        it.setAction("uy.gervital.ronda.ALARMA");
+        it.setData(Uri.parse("ronda://alarma/pospuesta"));
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, 2000, it, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (pi != null) { ctx.getSystemService(AlarmManager.class).cancel(pi); pi.cancel(); }
+    }
+
+    /** Vuelve a sonar dentro de unos minutos (botón "Posponer 10 minutos"). */
+    static void posponer(Context ctx, String titulo, String texto, int minutos) {
+        AlarmManager am = ctx.getSystemService(AlarmManager.class);
+        long cuando = System.currentTimeMillis() + minutos * 60_000L;
+        Intent it = new Intent(ctx, AlarmaReceiver.class);
+        it.setAction("uy.gervital.ronda.ALARMA");
+        it.setData(Uri.parse("ronda://alarma/pospuesta"));
+        it.putExtra("title", titulo);
+        it.putExtra("body", texto);
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, 2000, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent ver = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        try {
+            if (puedeExactas(ctx)) am.setAlarmClock(new AlarmManager.AlarmClockInfo(cuando, ver), pi);
+            else if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuando, pi);
+            else am.set(AlarmManager.RTC_WAKEUP, cuando, pi);
+        } catch (SecurityException e) { am.set(AlarmManager.RTC_WAKEUP, cuando, pi); }
+    }
+
     private static void cancelarTodas(Context ctx, int cantidad) {
         AlarmManager am = ctx.getSystemService(AlarmManager.class);
         for (int i = 0; i < Math.max(cantidad, 60); i++) {

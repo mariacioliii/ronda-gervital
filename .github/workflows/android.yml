@@ -2,8 +2,8 @@ name: App Android (APK)
 
 on:
   push:
-    branches: [main, android-app]
-    paths: ["android-app/**", "simple/**", ".github/workflows/android.yml"]
+    branches: [main, android-app, "claude/**"]
+    paths: ["android-app/**", "ronda3/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
