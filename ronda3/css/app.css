@@ -906,7 +906,7 @@ main.page { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
 .md-st svg { width: 16px; height: 16px; stroke-width: 2.4; }
 .pc-meds li.hecho .md-n b, .pc-meds li.hecho .md-n span { color: var(--ink-3); }
 .tg { font-size: 13px; font-weight: 500; padding: 3px 10px; }
-.pc-acts { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+.pc-acts { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; margin-top: 10px; }
 .pc-acts.tarde { grid-template-columns: 1fr auto; align-items: center; }
 .pc-hora { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 15px; padding-left: 4px; }
 .a-dar, .a2 { min-height: 56px; border-radius: 999px; font-size: 17px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 7px; transition: transform .16s var(--ease-out), background-color .2s ease; white-space: nowrap; padding: 0 12px; }
@@ -1233,7 +1233,7 @@ html.w980 .perfil-btn { display: none; }
 .tg.bad { background: var(--bad-bg); color: var(--bad); }
 .tg.warn { background: var(--warn-bg); color: var(--warn); }
 
-.pc-acts { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 8px; margin-top: 6px; }
+.pc-acts { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 8px; margin-top: 6px; }
 .a-dar, .a2 { min-height: 52px; border-radius: 999px; font-size: 17px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; padding: 0 12px; box-shadow: none; transition: transform .12s var(--ease-out), background-color .15s ease; }
 .a-dar { background: var(--uva); color: #fff; }
 .a-dar svg { stroke-width: 2.6; }
