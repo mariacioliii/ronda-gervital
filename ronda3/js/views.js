@@ -148,7 +148,7 @@ function vHoyAgenda(rondas, min, top, iso) {
   return `<div class="hoy">${h}${vInvitaAvisos()}${vNoVinieron(iso)}</div>`;
 }
 
-/* Tarjeta de una persona en una ronda: quién es, qué toma y las acciones Dar · No vino · Otra */
+/* Tarjeta de una persona en una ronda: quién es, qué toma y las acciones Otra · No vino · Se la di (a la derecha) */
 function vPaciente(g, st, i) {
   const p = g.p;
   const pend = g.tomas.filter(abiertaT);
@@ -170,9 +170,9 @@ function vPaciente(g, st, i) {
   const acts = !pend.length ? "" : temprano
     ? `<div class="pc-acts"><button class="a2" data-act="ausencia" data-pid="${p.id}">No vino</button><span class="pc-hint">Se registra desde las ${hm(mins(g.tomas[0].hora) - 15)}</span></div>`
     : `<div class="pc-acts">
-        <button class="a-dar" data-act="darTodas" data-ids="${ids}" ${prev ? 'data-prev="1"' : ""}>${ic("check", "s")}${pend.length > 1 ? `Se las di · ${pend.length}` : "Se la di"}</button>
-        <button class="a2" data-act="ausencia" data-pid="${p.id}">No vino</button>
         <button class="a2" data-act="sheet" data-s="otra" data-id="${pend[0].id}" data-ids="${ids}">Otra</button>
+        <button class="a2" data-act="ausencia" data-pid="${p.id}">No vino</button>
+        <button class="a-dar" data-act="darTodas" data-ids="${ids}" ${prev ? 'data-prev="1"' : ""}>${ic("check", "s")}${pend.length > 1 ? `Se las di · ${pend.length}` : "Se la di"}</button>
       </div>`;
   const algunaNo = g.tomas.some((t) => estado(t) === "nodada");
   const tono = !pend.length ? (algunaNo ? "nolatomo" : "lista") : temprano ? "pend falta" : prev || pend.some((t) => estado(t) === "atrasada") ? "tarde" : "pend";
@@ -664,8 +664,8 @@ function vAlarm() {
       <p class="al-who">${a.nombres.map((n) => `<span>${esc(n)}</span>`).join("")}</p>
     </div>
     <div class="al-acts">
-      <button class="al-posp" data-act="alarmPosponer">${ic("clock", "s")} Posponer 10 minutos</button>
-      <button class="al-ver" data-act="alarmVer">Ir a registrar</button>
+      <button class="al-posp" data-act="alarmVer">Ir a registrar</button>
+      <button class="al-ver" data-act="alarmPosponer">${ic("clock", "s")} Posponer 10 minutos</button>
       <button class="al-off" data-act="alarmSilenciar">Apagar</button>
     </div>
   </div>`;
