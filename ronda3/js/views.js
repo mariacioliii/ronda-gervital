@@ -459,7 +459,7 @@ function vSheet() {
         const P = persona(sh.pid);
         title = `¿${primerNombre(P.nombre)} no vino hoy?`; sub = "Sus tomas de hoy quedan anotadas como «No vino».";
         body = `<div class="conf no">${avatar(P)}<b>${esc(P.nombre)}</b></div>`;
-        acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn rojo" data-act="ausencia" data-pid="${P.id}" data-ok="1">${ic("x", "s")} Confirmar</button>`;
+        acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="ausencia" data-pid="${P.id}" data-ok="1">${ic("check", "s")} Confirmar</button>`;
       } else {
         const Ts = sh.ids.map(tomaPorId);
         title = `¿${primerNombre(T.p.nombre)} ${Ts.length > 1 ? "tomó todo" : "la tomó"}?`; sub = `Queda anotado a las ${nowHM()}.`;
