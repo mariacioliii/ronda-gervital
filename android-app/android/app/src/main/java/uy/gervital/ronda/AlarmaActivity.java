@@ -74,9 +74,7 @@ public class AlarmaActivity extends Activity {
         c.setGravity(Gravity.CENTER);
         c.setPadding(0, dp(10), 0, 0);
 
-        Button posp = boton("Posponer 10 minutos", Color.WHITE, noche, 21);
-        posp.setOnClickListener(v -> { AlarmaService.posponer(this); finish(); });
-        Button ver = boton("Ver la ronda", Color.TRANSPARENT, Color.WHITE, 19);
+        Button ver = boton("Ir a registrar", Color.WHITE, noche, 21);
         ver.setOnClickListener(v -> {
             AlarmaService.parar(this);
             Intent it = new Intent(this, MainActivity.class);
@@ -84,6 +82,8 @@ public class AlarmaActivity extends Activity {
             startActivity(it);
             finish();
         });
+        Button posp = boton("Posponer 10 minutos", Color.TRANSPARENT, Color.WHITE, 19);
+        posp.setOnClickListener(v -> { AlarmaService.posponer(this); finish(); });
         TextView apagar = new TextView(this);
         apagar.setText("Apagar");
         apagar.setTextColor(Color.parseColor("#A897AC"));
@@ -101,8 +101,8 @@ public class AlarmaActivity extends Activity {
         col.addView(medio, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(72));
         lp.bottomMargin = dp(10);
-        col.addView(posp, lp);
-        col.addView(ver, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(60)));
+        col.addView(ver, lp);
+        col.addView(posp, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(60)));
         col.addView(apagar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(col);
     }

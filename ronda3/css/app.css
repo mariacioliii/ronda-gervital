@@ -1115,7 +1115,8 @@ h1, h2, h3, .h1, .h2, .h3 { font-weight: 600; letter-spacing: -.02em; }
 .iconbtn { color: var(--ink); }
 .iconbtn:hover { background: var(--surface-2); }
 @media (hover: hover) and (pointer: fine) {
-  .btn:hover, .a-dar:hover { background: var(--uva-hover); }
+  .btn:hover { background: var(--uva-hover); }
+  .a-dar:hover { background: rgba(134, 66, 143, .24); }
   .btn.sec:hover, .btn.line:hover, .a2:hover { background: #E6E3E9; }
 }
 
@@ -1235,7 +1236,7 @@ html.w980 .perfil-btn { display: none; }
 
 .pc-acts { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 8px; margin-top: 6px; }
 .a-dar, .a2 { min-height: 52px; border-radius: 999px; font-size: 17px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; padding: 0 12px; box-shadow: none; transition: transform .12s var(--ease-out), background-color .15s ease; }
-.a-dar { background: var(--uva); color: #fff; }
+.a-dar { background: rgba(134, 66, 143, .16); color: var(--uva); }
 .a-dar svg { stroke-width: 2.6; }
 .a2, .pc.pend .a2, .pc.tarde .a2, .pc.falta .a2 { background: var(--surface-2); color: var(--ink); box-shadow: none; }
 .pc.falta .pc-acts { display: flex; align-items: center; gap: 14px; }
