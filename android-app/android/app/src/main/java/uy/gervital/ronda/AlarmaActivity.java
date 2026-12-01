@@ -74,7 +74,7 @@ public class AlarmaActivity extends Activity {
         c.setGravity(Gravity.CENTER);
         c.setPadding(0, dp(10), 0, 0);
 
-        Button ver = boton("Ir a registrar", Color.WHITE, noche, 21);
+        Button ver = boton("Registrar Ronda", Color.WHITE, noche, 21);
         ver.setOnClickListener(v -> {
             AlarmaService.parar(this);
             Intent it = new Intent(this, MainActivity.class);
@@ -122,8 +122,8 @@ public class AlarmaActivity extends Activity {
         b.setStateListAnimator(null);
         GradientDrawable g = new GradientDrawable();
         g.setColor(fondo);
-        g.setCornerRadius(dp(40));
-        if (fondo == Color.TRANSPARENT) g.setStroke(dp(1), Color.parseColor("#66FFFFFF"));
+        g.setCornerRadius(dp(16));
+        if (fondo == Color.TRANSPARENT) g.setStroke(dp(2), Color.parseColor("#73FFFFFF"));
         b.setBackground(g);
         return b;
     }
