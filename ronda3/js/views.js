@@ -50,20 +50,20 @@ function vShell(content) {
   const pend = contarPendientes();
   const bump = typeof vShell.prev === "number" && pend !== vShell.prev; vShell.prev = pend;
   const tabs = [...TABS, { id: "mas", t: "Yo", i: "user" }];
-  const tabBtn = (t, cls) => `<button class="${cls}" data-act="tab" data-tab="${t.id}" aria-label="${t.id === "mas" ? "Mi cuenta" : t.t}${t.id === "hoy" && pend ? `, ${pend} pendientes` : ""}" ${ui.tab === t.id && !ui.sub ? 'aria-current="page"' : ""}>`;
+  const tabBtn = (t, cls) => `<button class="${cls}" data-act="tab" data-tab="${t.id}" aria-label="${t.id === "mas" ? "Perfil" : t.t}${t.id === "hoy" && pend ? `, ${pend} pendientes` : ""}" ${ui.tab === t.id && !ui.sub ? 'aria-current="page"' : ""}>`;
   const demo = Clock.offsetMin !== 0;
   return `
   <div class="shell ${ui.sub === "persona" ? "editando" : ""}">
     <aside class="side">
       ${marca("Gervital")}
-      <nav aria-label="Secciones">${tabs.map((t) => `${tabBtn(t, "nav")}${t.id === "mas" ? avatar(S.user, "xs") : ic(t.i)}${t.id === "mas" ? "Mi cuenta" : t.t}${t.id === "hoy" && pend ? `<span class="badge ${bump ? "bump" : ""}">${pend}</span>` : ""}</button>`).join("")}</nav>
+      <nav aria-label="Secciones">${tabs.map((t) => `${tabBtn(t, "nav")}${t.id === "mas" ? avatar(S.user, "xs") : ic(t.i)}${t.id === "mas" ? "Perfil" : t.t}${t.id === "hoy" && pend ? `<span class="badge ${bump ? "bump" : ""}">${pend}</span>` : ""}</button>`).join("")}</nav>
       <div class="grow"></div>
       <div class="reloj js-reloj ${demo ? "demo" : ""}"><span class="js-hora">${nowHM()}</span></div>
     </aside>
     <div class="wrap">
       <main class="page ${ui.tab === "hoy" && !ui.sub ? "" : "narrow"}" id="main">${content}</main>
     </div>
-    <nav class="tabs" aria-label="Secciones">${TABS.map((t) => `${tabBtn(t, "tab")}<span class="ico">${t.id === "mas" ? avatar(S.user, "xs") : ic(t.i)}${t.id === "hoy" && pend ? `<span class="badge ${bump ? "bump" : ""}">${pend}</span>` : ""}</span>${t.t}</button>`).join("")}</nav>
+    <nav class="tabs" aria-label="Secciones">${[...TABS, { id: "mas", t: "Perfil", i: "user" }].map((t) => `${tabBtn(t, "tab")}<span class="ico">${ic(t.i)}${t.id === "hoy" && pend ? `<span class="badge ${bump ? "bump" : ""}">${pend}</span>` : ""}</span>${t.t}</button>`).join("")}</nav>
   </div>`;
 }
 /* Selector de hora en rueda (24 h, minutos de 5 en 5), como en las apps de alarma */
@@ -74,7 +74,7 @@ function vRueda(val) {
   return `<div class="rueda num"><div class="rd-sel" aria-hidden="true"></div>${col(24, 1, h, "h", "Hora")}<span class="rd-dos" aria-hidden="true">:</span>${col(60, 5, mm, "m", "Minutos")}</div>`;
 }
 /* Perfil arriba a la derecha, como en las apps del celular */
-function vPerfilBtn() { return `<button class="perfil-btn" data-act="tab" data-tab="mas" aria-label="Mi cuenta">${avatar(S.user, "sm")}</button>`; }
+function vPerfilBtn() { return `<button class="perfil-btn" data-act="tab" data-tab="mas" aria-label="Perfil">${avatar(S.user, "sm")}</button>`; }
 function contarPendientes() {
   const rs = rondasDe(today()); const cur = rondaActual(rs); if (!cur) return 0;
   return rs.filter((r) => mins(r.hora) <= mins(cur.hora)).reduce((n, r) => n + r.items.filter((t) => { const e = estado(t); return e === "pendiente" || e === "atrasada" || e === "pospuesta"; }).length, 0);
@@ -337,7 +337,7 @@ function vMas() {
   const li = (act, icon, t, d, extra = "", cls = "") => `<button class="li" data-act="${act}" ${extra}><span class="ic ${cls}">${ic(icon)}</span><span class="grow"><span class="t">${t}</span>${d ? `<span class="d" style="display:block">${d}</span>` : ""}</span>${ic("chevR", "s chev")}</button>`;
   const nativa = !!window.RONDA_NATIVA;
   return `
-    <div class="subhead"><button class="iconbtn" data-act="tab" data-tab="hoy" aria-label="Volver a Hoy">${ic("chevL")}</button><h1 class="h2">Mi cuenta</h1></div>
+    <div class="subhead"><button class="iconbtn" data-act="tab" data-tab="hoy" aria-label="Volver a Hoy">${ic("chevL")}</button><h1 class="h2">Perfil</h1></div>
     <div class="perfil">${avatar(u, "xl")}<h1>${esc(u.nombre)}</h1><p>@${esc(u.usuario || "")} · ${u.admin ? "Administra" : "Equipo"}</p></div>
     ${u.admin ? `<div class="grupo"><div class="list">
       ${li("sub", "equipo", "Usuarios del equipo", plural(S.staff.filter((x) => x.activo !== false).length, "usuario"), 'data-sub="equipo"')}
