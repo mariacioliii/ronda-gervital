@@ -1392,3 +1392,6 @@ html.phone #app { box-shadow: 0 0 0 11px #1E1222, 0 0 0 12px #3A2840; }
 .rd-it.on { color: var(--ink); font-size: 30px; }
 .rd-dos { position: relative; z-index: 1; font-size: 28px; font-weight: 500; color: var(--ink); padding-bottom: 4px; }
 .hora-add .link, .hora-add .btn { align-self: flex-start; }
+
+/* El aviso de alarmas va separado de la agenda, sin montarse sobre la línea de abajo */
+.hoy .invita { margin: 18px 0 16px; }
