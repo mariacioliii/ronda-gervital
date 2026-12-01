@@ -134,7 +134,7 @@ function vHoyAgenda(rondas, min, top, iso) {
     const st = !abiertas.length ? "ok" : pasada && r !== cur ? "bad" : mins(r.hora) - 15 <= min ? "now" : "prox";
     const def = st === "now" || st === "bad"; const abierta = ui.ag && r.hora in ui.ag ? ui.ag[r.hora] : def;
     const noT = vis.filter((t) => estado(t) === "nodada").length;
-    const est = st === "ok" ? (noT ? `${noT === 1 ? "1 no la tomó" : noT + " no las tomaron"}` : `${ic("check", "s")} Todo registrado`) : st === "bad" ? "Atrasada" : st === "now" ? "Toca ahora" : `En ${durTxt(mins(r.hora) - min)}`;
+    const est = st === "ok" ? (noT ? `${noT === 1 ? "1 no la tomó" : noT + " no las tomaron"}` : `${ic("check", "s")} Todo registrado`) : st === "bad" ? "Atrasada" : st === "now" ? "Dar ahora" : `En ${durTxt(mins(r.hora) - min)}`;
     const resto = st === "ok" ? plural(hechas, "toma") : abiertas.length === vis.length ? `${plural(vis.length, "toma pendiente", "tomas pendientes")}` : `${hechas} de ${vis.length} · ${abiertas.length === 1 ? "falta 1" : `faltan ${abiertas.length}`}`;
     return `<section class="ag ${st} ${st === "ok" && noT ? "conno" : ""} ${abierta ? "open" : ""}" style="--i:${ri}" data-ronda="${r.hora}">
       <button class="ag-h" data-act="verRonda" data-h="${r.hora}" data-def="${def ? 1 : ""}" aria-expanded="${abierta}">
