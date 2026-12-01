@@ -118,8 +118,14 @@ const Nube = {
       await DB.clearAll();
       lsSet("ronda-centro", r.clave); lsSet("ronda-seq", "0"); this.guardarCola({});
     }
+    await loadAll();
+    /* Si este celular perdió sus datos guardados (el navegador los borró) pero conserva el contador,
+       la bajada no trae nada y la persona no aparece: se baja todo de nuevo desde cero. */
+    if (!staffById(r.staff)) lsSet("ronda-seq", "0");
+    for (let i = 0; this._corriendo && i < 100; i++) await new Promise((ok) => setTimeout(ok, 100));
     await this.sincronizar();
     await loadAll();
+    if (!staffById(r.staff) && this.estado !== "ok") throw new Error(this.estado === "sinred" ? "red" : "error");
     return r.staff;
   },
   /* La primera cuenta: crea el espacio de Gervital en la nube */
