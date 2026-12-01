@@ -664,8 +664,8 @@ function vAlarm() {
       <p class="al-who">${a.nombres.map((n) => `<span>${esc(n)}</span>`).join("")}</p>
     </div>
     <div class="al-acts">
-      <button class="al-posp" data-act="alarmVer">Ir a registrar</button>
-      <button class="al-ver" data-act="alarmPosponer">${ic("clock", "s")} Posponer 10 minutos</button>
+      <button class="al-posp" data-act="alarmVer">Registrar Ronda</button>
+      <button class="al-ver" data-act="alarmPosponer">Posponer 10 minutos</button>
       <button class="al-off" data-act="alarmSilenciar">Apagar</button>
     </div>
   </div>`;
