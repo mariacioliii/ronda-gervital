@@ -92,7 +92,7 @@ function vHoy() {
   if (!S.personas.some((p) => p.activo !== false)) return vSinPersonas();
   const rondas = rondasDe(iso);
   const min = nowMin();
-  const top = `<header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(iso))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div><div class="hoy-ahora" aria-label="Hora actual"><span>Ahora</span><b class="js-hora">${nowHM()}</b></div></header>`;
+  const top = `<header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(iso))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div></header>`;
   if (!rondas.length) return `<div class="hoy">${top}<div class="vacio">${ILU.libre()}<h3>Hoy no hay medicación</h3><p>Ninguna de las personas que vienen hoy tiene tomas. Las rondas aparecen solas según los horarios de cada una.</p></div>${vNoVinieron(iso)}</div>`;
   return vHoyAgenda(rondas, min, top + vHero(rondas, min), iso);
 }
@@ -134,7 +134,7 @@ function vHoyAgenda(rondas, min, top, iso) {
     const st = !abiertas.length ? "ok" : pasada && r !== cur ? "bad" : mins(r.hora) - 15 <= min ? "now" : "prox";
     const def = st === "now" || st === "bad"; const abierta = ui.ag && r.hora in ui.ag ? ui.ag[r.hora] : def;
     const noT = vis.filter((t) => estado(t) === "nodada").length;
-    const est = st === "ok" ? (noT ? `${noT === 1 ? "1 no la tomó" : noT + " no las tomaron"}` : `${ic("check", "s")} Todo registrado`) : st === "bad" ? "Atrasada" : st === "now" ? "Es ahora" : `En ${durTxt(mins(r.hora) - min)}`;
+    const est = st === "ok" ? (noT ? `${noT === 1 ? "1 no la tomó" : noT + " no las tomaron"}` : `${ic("check", "s")} Todo registrado`) : st === "bad" ? "Atrasada" : st === "now" ? "Toca ahora" : `En ${durTxt(mins(r.hora) - min)}`;
     const resto = st === "ok" ? plural(hechas, "toma") : abiertas.length === vis.length ? `${plural(vis.length, "toma pendiente", "tomas pendientes")}` : `${hechas} de ${vis.length} · ${abiertas.length === 1 ? "falta 1" : `faltan ${abiertas.length}`}`;
     return `<section class="ag ${st} ${st === "ok" && noT ? "conno" : ""} ${abierta ? "open" : ""}" style="--i:${ri}" data-ronda="${r.hora}">
       <button class="ag-h" data-act="verRonda" data-h="${r.hora}" data-def="${def ? 1 : ""}" aria-expanded="${abierta}">
@@ -207,7 +207,7 @@ function vNoVinieron(iso) {
 
 function vSinPersonas() {
   const cuid = S.staff.filter((u) => u.id !== S.user.id && u.activo !== false).length;
-  return `<div class="hoy"><header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(today()))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div><div class="hoy-ahora" aria-label="Hora actual"><span>Ahora</span><b class="js-hora">${nowHM()}</b></div></header>
+  return `<div class="hoy"><header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(today()))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div></header>
     ${esAdmin() ? `<h2 class="h2" style="margin:8px 0 14px">Empecemos</h2>
     <div class="pasos">
       <button class="paso" data-act="nuevaPersona"><span class="n">1</span><span class="grow"><b>Agregar personas</b><small>Y su medicación con horario</small></span>${ic("chevR", "s")}</button>

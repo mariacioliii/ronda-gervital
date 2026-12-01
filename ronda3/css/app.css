@@ -1396,8 +1396,3 @@ html.phone #app { box-shadow: 0 0 0 11px #1E1222, 0 0 0 12px #3A2840; }
 /* El aviso de alarmas va separado de la agenda, sin montarse sobre la línea de abajo */
 .hoy .invita { margin: 18px 0 16px; }
 
-/* Hora actual, chica, arriba a la derecha de Hoy */
-.hoy-ahora { flex: none; align-self: flex-start; text-align: right; display: grid; gap: 2px; padding-top: 2px; }
-.hoy-ahora span { font-size: 13px; font-weight: 500; color: var(--ink-3); }
-.hoy-ahora b { font-size: 19px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-html.w980 .hoy-ahora { display: none; }
