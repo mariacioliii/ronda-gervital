@@ -92,7 +92,7 @@ function vHoy() {
   if (!S.personas.some((p) => p.activo !== false)) return vSinPersonas();
   const rondas = rondasDe(iso);
   const min = nowMin();
-  const top = `<header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(iso))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div>${vPerfilBtn()}</header>`;
+  const top = `<header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(iso))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div></header>`;
   if (!rondas.length) return `<div class="hoy">${top}<div class="vacio">${ILU.libre()}<h3>Hoy no hay medicación</h3><p>Ninguna de las personas que vienen hoy tiene tomas. Las rondas aparecen solas según los horarios de cada una.</p></div>${vNoVinieron(iso)}</div>`;
   return vHoyAgenda(rondas, min, top + vHero(rondas, min), iso);
 }
@@ -207,7 +207,7 @@ function vNoVinieron(iso) {
 
 function vSinPersonas() {
   const cuid = S.staff.filter((u) => u.id !== S.user.id && u.activo !== false).length;
-  return `<div class="hoy"><header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(today()))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div>${vPerfilBtn()}</header>
+  return `<div class="hoy"><header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(today()))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div></header>
     ${esAdmin() ? `<h2 class="h2" style="margin:8px 0 14px">Empecemos</h2>
     <div class="pasos">
       <button class="paso" data-act="nuevaPersona"><span class="n">1</span><span class="grow"><b>Agregar personas</b><small>Y su medicación con horario</small></span>${ic("chevR", "s")}</button>
@@ -337,7 +337,7 @@ function vMas() {
   const li = (act, icon, t, d, extra = "", cls = "") => `<button class="li" data-act="${act}" ${extra}><span class="ic ${cls}">${ic(icon)}</span><span class="grow"><span class="t">${t}</span>${d ? `<span class="d" style="display:block">${d}</span>` : ""}</span>${ic("chevR", "s chev")}</button>`;
   const nativa = !!window.RONDA_NATIVA;
   return `
-    <div class="subhead"><button class="iconbtn" data-act="tab" data-tab="hoy" aria-label="Volver a Hoy">${ic("chevL")}</button><h1 class="h2">Perfil</h1></div>
+    <div class="subhead"><h1 class="h2">Perfil</h1></div>
     <div class="perfil">${avatar(u, "xl")}<h1>${esc(u.nombre)}</h1><p>@${esc(u.usuario || "")} · ${u.admin ? "Administra" : "Equipo"}</p></div>
     ${u.admin ? `<div class="grupo"><div class="list">
       ${li("sub", "equipo", "Usuarios del equipo", plural(S.staff.filter((x) => x.activo !== false).length, "usuario"), 'data-sub="equipo"')}
