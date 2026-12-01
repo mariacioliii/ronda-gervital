@@ -1330,6 +1330,7 @@ button.li:hover { background: var(--surface-2); }
 .alarm h2 { font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .al-k { font-size: 15px; letter-spacing: 0; text-transform: none; }
 .al-posp, .al-ver { border-radius: 16px; font-weight: 600; }
+.al-ver { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45); }
 .al-dot { display: none; }
 .panel, #vista { box-shadow: var(--sombra); }
 html.phone #app { box-shadow: 0 0 0 11px #1E1222, 0 0 0 12px #3A2840; }

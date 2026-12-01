@@ -74,7 +74,7 @@ public class AlarmaActivity extends Activity {
         c.setGravity(Gravity.CENTER);
         c.setPadding(0, dp(10), 0, 0);
 
-        Button ver = boton("Ir a registrar", Color.WHITE, noche, 21);
+        Button ver = boton("Registrar Ronda", Color.WHITE, noche, 21);
         ver.setOnClickListener(v -> {
             AlarmaService.parar(this);
             Intent it = new Intent(this, MainActivity.class);
