@@ -230,11 +230,28 @@ const raton = new THREE.Vector2(0, -0.2);
 addEventListener('pointermove', e => raton.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
 
 let audio = null;
+// Todo el sonido pasa por una salida que se apaga junto con la luz. Nada de lo que suena hace falta para entender.
+let salida = null, fondo = null;
+function mezcla() { if (!salida) { salida = audio.createGain(); salida.gain.value = 1; salida.connect(audio.destination); } return salida; }
 function tono(f = 330, dur = 1.6) {
   if (!audio) return; const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-  o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .08); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .05);
+  o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + .08); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(mezcla()); o.start(t); o.stop(t + dur + .05);
 }
+// Cuerda pulsada (como de guitarra), hecha por síntesis: cada gesto la hace sonar. La altura de la mano elige la nota.
+const ESCALA = [110, 130.81, 146.83, 164.81, 196, 220, 261.63, 293.66, 329.63, 392, 440], cuerdas = {};
+function cuerda(f, vol = .5) {
+  if (!audio) return; let buf = cuerdas[f];
+  if (!buf) { const sr = audio.sampleRate, n = Math.floor(sr * 2.6), N = Math.round(sr / f), d = new Float32Array(N); buf = cuerdas[f] = audio.createBuffer(1, n, sr); const o = buf.getChannelData(0);
+    for (let i = 0; i < N; i++) d[i] = Math.random() * 2 - 1; for (let k = 0; k < 3; k++) for (let i = 1; i < N; i++) d[i] = (d[i] + d[i - 1]) / 2;      // ataque blando
+    for (let i = 0; i < n; i++) { const j = i % N; o[i] = d[j]; d[j] = (d[j] + d[(j + 1) % N]) * .4985; } }
+  const src = audio.createBufferSource(), g = audio.createGain(), lp = audio.createBiquadFilter(); src.buffer = buf; lp.type = 'lowpass'; lp.frequency.value = 2600; g.gain.value = vol;
+  src.connect(lp).connect(g).connect(mezcla()); src.start();
+}
+function notaDeMano() { let y = 0, n = 0; for (let m = 0; m < 2; m++) if (mias.vis[m]) { y += mias.palma(m, pa).y; n++; }
+  const k = n ? THREE.MathUtils.clamp((y / n - (cabeza0.y - .5)) / .65, 0, 1) : .5; return ESCALA[Math.min(ESCALA.length - 1, Math.floor(k * ESCALA.length))]; }
+function empezarFondo() { if (!audio || fondo) return; fondo = audio.createGain(); fondo.gain.value = 0; fondo.gain.linearRampToValueAtTime(.035, audio.currentTime + 8); fondo.connect(mezcla());
+  for (const f of [110, 164.81, 220.6]) { const o = audio.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(fondo); o.start(); } }
 
 function empezar() {
   guardados = leerGuardados();
@@ -402,6 +419,7 @@ function leerCamara() {
 
 const pa = new THREE.Vector3(), pb = new THREE.Vector3(); let tocando = false;
 function paso(dt, t) {
+  if (audio && fase !== 'espera') { empezarFondo(); mezcla().gain.value = fase === 'fin' ? 0 : luz; }
   if (pausa) return;
   tFase += dt * VEL;
   leerMisManos(t); medirEnergia(dt);
@@ -411,7 +429,7 @@ function paso(dt, t) {
     // nada que lograr: el halo está siempre y cualquier movimiento lo aviva
     halo.material.opacity = Math.min(1, (.22 + energia * .7) * Math.min(1, tFase / 4)) * luz; halo.material.size = .016 * (1 + energia * 1.5);
     mias.brillo = Math.max(mias.brillo, energia * .8);
-    tTonoSer -= dt; if (energia > .35 && tTonoSer <= 0) { tono([262, 294, 330, 392, 440][Math.floor(Math.random() * 5)], 1.8); tTonoSer = 1.4; }
+    tTonoSer -= dt; if (energia > .35 && tTonoSer <= 0) { cuerda(notaDeMano(), .2 + energia * .3); tTonoSer = .9; }
     if (tFase > T.ser) { if (hasta === 'ser') irASoltar(false); else { fase = 'encuentro'; tFase = 0; toques = 0; cartel.decir(gesto.ejemplo ? 'Estas manos son de ejemplo.\nAcercá las tuyas.' : 'Alguien estuvo acá antes.\nAcercá tus manos.'); } }
   } else if (fase === 'encuentro') {
     halo.material.opacity = Math.max(.1 * luz, halo.material.opacity - dt * .1);
@@ -422,7 +440,7 @@ function paso(dt, t) {
     let cerca = false;
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) if (mias.vis[a] && otras.vis[b] && mias.palma(a, pa).distanceTo(otras.palma(b, pb)) < DIST_TOQUE) cerca = true;
     if (cerca) { mias.brillo = Math.min(1, mias.brillo + dt * 2.5); otras.brillo = Math.min(1, otras.brillo + dt * 2.5); }
-    if (cerca && !tocando) { toques++; tono(294 + (toques % 4) * 55); }
+    if (cerca && !tocando) { toques++; const i = [3, 5, 6, 8][toques % 4]; cuerda(ESCALA[i], .5); cuerda(ESCALA[i + 2], .35); }   // dos cuerdas a la vez: la suya y la de quien estuvo antes
     tocando = cerca;
     if ((toques >= 2 && tFase > T.hacerMin && !cerca) || tFase > T.hacerMax) { if (hasta === 'hacer') irASoltar(false); else { fase = 'puente'; tFase = 0; cartel.decir('Ahora dejá tu gesto\npara quien venga después.'); } }
   } else if (fase === 'puente') {
@@ -431,6 +449,7 @@ function paso(dt, t) {
   } else if (fase === 'grabar') {
     otras.vis[0] = otras.vis[1] = false; progreso(tFase / DUR_GRABAR);
     for (let m = 0; m < 2; m++) if (mias.vis[m]) for (const j of [4, 9, 14, 19, 24]) estela.poner(mias.leer(m, j, pa));
+    tTonoSer -= dt; if (energia > .3 && tTonoSer <= 0) { cuerda(notaDeMano(), .25 + energia * .3); tTonoSer = .45; }
     tMuestra += dt;
     while (tMuestra >= 1 / HZ) {
       tMuestra -= 1 / HZ; const c = new Array(NJ * 2 * 3);
@@ -501,7 +520,7 @@ document.getElementById('camara').addEventListener('click', async e => {
 });
 document.getElementById('borrar').addEventListener('click', () => { localStorage.removeItem(CLAVE); guardados = []; ayuda.textContent = 'Gestos borrados.'; });
 if (params.has('auto')) { btn.style.display = 'none'; empezar(); }
-window.__proto = { get otra() { const m = otras.vis[1] ? 1 : 0, v = otras.palma(m, new THREE.Vector3()).project(camera); return [v.x, v.y, otras.vis[m]]; }, get camara() { return !!detector; }, get veo() { return mias.vis.slice(); }, get mar() { return mar.length; }, get fase() { return fase; }, get luz() { return luz; }, get casa() { return casa.fuegos.map(o => o.userData.meta); }, get bandada() { return bandada; }, ir(f) { fase = f; tFase = 0; }, get toques() { return toques; }, get guardados() { return guardados.length; }, saltar(f) { tFase = f; } };
+window.__proto = { get audio() { return [audio && audio.state, Object.keys(cuerdas).length, !!fondo, salida && salida.gain.value]; }, get otra() { const m = otras.vis[1] ? 1 : 0, v = otras.palma(m, new THREE.Vector3()).project(camera); return [v.x, v.y, otras.vis[m]]; }, get camara() { return !!detector; }, get veo() { return mias.vis.slice(); }, get mar() { return mar.length; }, get fase() { return fase; }, get luz() { return luz; }, get casa() { return casa.fuegos.map(o => o.userData.meta); }, get bandada() { return bandada; }, ir(f) { fase = f; tFase = 0; }, get toques() { return toques; }, get guardados() { return guardados.length; }, saltar(f) { tFase = f; } };
 </script>
 </body>
 </html>
