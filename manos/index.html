@@ -18,11 +18,13 @@
 <body>
 <div id="panel">
   <h1>Las manos que quedan</h1>
-  <p id="ayuda">Prototipo del mecanismo. Abrí esta página en el navegador del casco, tocá «Entrar» y dejá los controles a un lado para que el casco siga tus manos.</p>
+  <p id="ayuda">Prototipo del mecanismo. Sin casco: tocá «Probar con la cámara», aceptá el permiso y mostrale las manos a la cámara de la compu. Con casco: abrí esta página en su navegador, tocá «Entrar» y dejá los controles a un lado.</p>
   <button id="entrar">Entrar</button>
+  <button id="camara">Probar con la cámara</button>
   <button id="borrar" class="sec">Borrar gestos guardados</button>
 </div>
 <div id="estado"></div>
+<video id="video" playsinline muted style="position:fixed;right:24px;bottom:24px;width:200px;border-radius:6px;transform:scaleX(-1);opacity:.55;display:none"></video>
 
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script type="module">
@@ -76,7 +78,7 @@ const TEX = texturaPunto();
 
 // Un par de manos dibujado con puntos de luz y líneas finas
 class ManosDeLuz {
-  constructor(color, tam = 0.022) {
+  constructor(color, tam = 0.022, brasas = 0) {
     this.pos = new Float32Array(NJ * 2 * 3);
     this.vis = [false, false];
     this.base = new THREE.Color(color);
@@ -89,6 +91,31 @@ class ManosDeLuz {
     this.lineas = new THREE.LineSegments(gl, this.matL); this.lineas.frustumCulled = false;
     this.grupo = new THREE.Group(); this.grupo.add(this.puntos, this.lineas);
     this.tam = tam; this.brillo = 0; this.opacidad = 1;
+    if (brasas) {
+      const N = this.nb = brasas; this.bp = new Float32Array(N * 3).fill(-99); this.bc = new Float32Array(N * 3); this.bv = new Float32Array(N * 4); this.bi = 0; this.bacum = 0;
+      const gb = new THREE.BufferGeometry(); gb.setAttribute('position', new THREE.BufferAttribute(this.bp, 3)); gb.setAttribute('color', new THREE.BufferAttribute(this.bc, 3));
+      this.brasas = new THREE.Points(gb, new THREE.PointsMaterial({ map: TEX, size: tam * .55, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.brasas.frustumCulled = false; this.grupo.add(this.brasas);
+    }
+  }
+  brasear(dt) {
+    if (!this.brasas) return;
+    const N = this.nb, col = this.matP.color;
+    // nacen pocas cuando la mano está sola y más cuando se enciende; siempre suben despacio
+    this.bacum += dt * (14 + this.brillo * 70) * this.opacidad;
+    while (this.bacum >= 1) { this.bacum -= 1;
+      const m = Math.random() < .5 ? 0 : 1; if (!this.vis[m]) continue;
+      const j = (m * NJ + Math.floor(Math.random() * NJ)) * 3, k = this.bi = (this.bi + 1) % N;
+      this.bp[k * 3] = this.pos[j]; this.bp[k * 3 + 1] = this.pos[j + 1]; this.bp[k * 3 + 2] = this.pos[j + 2];
+      this.bv[k * 4] = (Math.random() - .5) * .012; this.bv[k * 4 + 1] = .025 + Math.random() * .035; this.bv[k * 4 + 2] = (Math.random() - .5) * .012; this.bv[k * 4 + 3] = 1;
+    }
+    for (let k = 0; k < N; k++) { const v = this.bv[k * 4 + 3]; if (v <= 0) continue;
+      const nv = this.bv[k * 4 + 3] = Math.max(0, v - dt / 2.4);
+      this.bp[k * 3] += this.bv[k * 4] * dt; this.bp[k * 3 + 1] += this.bv[k * 4 + 1] * dt; this.bp[k * 3 + 2] += this.bv[k * 4 + 2] * dt;
+      const a = nv * nv * .8 * this.opacidad; this.bc[k * 3] = col.r * a; this.bc[k * 3 + 1] = col.g * a * .8; this.bc[k * 3 + 2] = col.b * a * .6;
+      if (nv === 0) this.bp[k * 3 + 1] = -99;
+    }
+    this.brasas.geometry.attributes.position.needsUpdate = true; this.brasas.geometry.attributes.color.needsUpdate = true;
   }
   poner(m, j, v) { const i = (m * NJ + j) * 3; this.pos[i] = v.x; this.pos[i + 1] = v.y; this.pos[i + 2] = v.z; }
   leer(m, j, out) { const i = (m * NJ + j) * 3; return out.set(this.pos[i], this.pos[i + 1], this.pos[i + 2]); }
@@ -105,11 +132,12 @@ class ManosDeLuz {
     this.matP.color.copy(this.base).lerp(new THREE.Color(0xfff2c4), b * .8);
     this.matP.opacity = this.opacidad; this.matL.opacity = (.35 + b * .5) * this.opacidad;
     this.matL.color.copy(this.matP.color);
+    this.brasear(dt);
   }
 }
 
-const mias = new ManosDeLuz(0xe9d8ff);
-const otras = new ManosDeLuz(0xffa53a, 0.026);
+const mias = new ManosDeLuz(0xffd9a0, 0.022, 500);
+const otras = new ManosDeLuz(0xff8a2a, 0.026, 700);
 scene.add(mias.grupo, otras.grupo);
 otras.opacidad = 0;
 
@@ -190,29 +218,39 @@ function empezar() {
   if (cabeza0.y < 0.6) cabeza0.y = 1.15;
   cartel.malla.position.set(cabeza0.x - Math.sin(yaw0) * 1.3, cabeza0.y - 0.37, cabeza0.z - Math.cos(yaw0) * 1.3); cartel.malla.rotation.set(-0.25, yaw0, 0, 'YXZ');
   aro.position.set(cabeza0.x - Math.sin(yaw0) * 1.25, cabeza0.y - 0.18, cabeza0.z - Math.cos(yaw0) * 1.25); aro.rotation.set(0, yaw0, 0);
-  fase = 'encuentro'; tFase = 0; toques = 0; otras.opacidad = 0;
+  fase = 'encuentro'; tFase = 0; toques = 0; otras.opacidad = 0; armarMar();
   cartel.decir(gesto.ejemplo ? 'Estas manos son de ejemplo.\nAcercá las tuyas.' : 'Alguien estuvo acá antes.\nAcercá tus manos.');
 }
 
 // lleva un punto grabado (relativo a la cabeza de quien grabó, en mm) al lugar de quien está enfrente
 const _v = new THREE.Vector3();
-function alFrente(x, y, z, out) {
+function alFrente(x, y, z, out, D = DIST_FRENTE, ang = 0) {
   // giro de 180° sobre el eje vertical y corrimiento: la otra persona queda sentada frente a mí
-  const rx = -x / 1000, ry = y / 1000, rz = -z / 1000 - DIST_FRENTE;
-  const c = Math.cos(yaw0), s = Math.sin(yaw0);
+  const rx = -x / 1000, ry = y / 1000, rz = -z / 1000 - D;
+  const c = Math.cos(yaw0 + ang), s = Math.sin(yaw0 + ang);
   return out.set(cabeza0.x + rx * c + rz * s, cabeza0.y + ry, cabeza0.z - rx * s + rz * c);
 }
-function reproducir(g, t, destino) {
+function reproducir(g, t, destino, D, ang) {
   const n = g.cuadros.length, f = Math.floor(t * g.hz) % n, c = g.cuadros[f];
   for (let m = 0; m < 2; m++) {
     destino.vis[m] = c[m * NJ * 3 + 1] !== AUSENTE;
-    if (destino.vis[m]) for (let j = 0; j < NJ; j++) { const i = (m * NJ + j) * 3; destino.poner(m, j, alFrente(c[i], c[i + 1], c[i + 2], _v)); }
+    if (destino.vis[m]) for (let j = 0; j < NJ; j++) { const i = (m * NJ + j) * 3; destino.poner(m, j, alFrente(c[i], c[i + 1], c[i + 2], _v, D, ang)); }
   }
 }
 function relativoACabeza(p, out) {     // inverso: de mi espacio a «relativo a mi cabeza mirando al frente», en mm
   const dx = p.x - cabeza0.x, dz = p.z - cabeza0.z, c = Math.cos(-yaw0), s = Math.sin(-yaw0);
   return out.set(Math.round((dx * c + dz * s) * 1000), Math.round((p.y - cabeza0.y) * 1000), Math.round((-dx * s + dz * c) * 1000));
 }
+
+const mar = [];
+function armarMar() {
+  mar.forEach(o => scene.remove(o.manos.grupo)); mar.length = 0;
+  const viejos = guardados.filter(g => g !== gesto).slice(-5);
+  viejos.forEach((g, i) => { const manos = new ManosDeLuz(0xff7a2a, 0.05, 0); manos.opacidad = 0; scene.add(manos.grupo);
+    const lado = i % 2 ? 1 : -1, n = Math.floor(i / 2) + 1;
+    mar.push({ g, manos, D: 3.2 + n * .5, ang: lado * (.38 + (n - 1) * .3), fase: i * 2.3 }); });
+}
+function moverMar(dt, t) { for (const o of mar) { o.manos.opacidad = Math.min(.5, o.manos.opacidad + dt * .08); reproducir(o.g, t * .6 + o.fase, o.manos, o.D, o.ang); o.manos.actualizar(dt); } }
 
 const manosXR = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
 manosXR.forEach(h => scene.add(h));
@@ -228,11 +266,45 @@ function leerMisManos(t) {
       NOMBRES.forEach((nom, j) => { const jt = h.joints[nom]; if (jt) mias.poner(m, j, jt.getWorldPosition(_v)); });
       mias.vis[m] = true;
     });
+  } else if (detector) {
+    leerCamara();
   } else {
     // sin casco: el mouse mueve una mano derecha de prueba
     const c = new THREE.Vector3(raton.x * 0.45, 1.15 + raton.y * 0.32 - 0.05, -0.36);
     manoSintetica(1, c, .75 + .25 * Math.sin(t * 1.3), 0, mias);
   }
+}
+
+// manos reales vistas por la cámara de la compu (para probar sin casco)
+let detector = null, ultimoVideo = -1, ultimaDeteccion = null; const video = document.getElementById('video');
+const MP_A_XR = [[0], [1], [2], [3], [4], [0, 5], [5], [6], [7], [8], [0, 9], [9], [10], [11], [12], [0, 13], [13], [14], [15], [16], [0, 17], [17], [18], [19], [20]];
+async function activarCamara() {
+  const { FilesetResolver, HandLandmarker } = await import('./mediapipe/vision_bundle.mjs');
+  const fs = await FilesetResolver.forVisionTasks('./mediapipe/wasm');
+  const opciones = d => ({ baseOptions: { modelAssetPath: './mediapipe/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 2 });
+  let det; try { det = await HandLandmarker.createFromOptions(fs, opciones('GPU')); } catch { det = await HandLandmarker.createFromOptions(fs, opciones('CPU')); }
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+  await video.play(); video.style.display = ''; detector = det;
+}
+function leerCamara() {
+  if (video.readyState >= 2 && video.currentTime !== ultimoVideo) { ultimoVideo = video.currentTime; ultimaDeteccion = detector.detectForVideo(video, performance.now()); }
+  const r = ultimaDeteccion; if (!r || !r.landmarks) return;
+  const usadas = [false, false];
+  r.landmarks.forEach((lm, h) => {
+    const wl = r.worldLandmarks[h], etiqueta = r.handedness?.[h]?.[0]?.categoryName;
+    let m = etiqueta === 'Left' ? 1 : 0;                 // la cámara no está espejada, así que la etiqueta viene cruzada
+    if (usadas[m]) m = 1 - m; usadas[m] = true;
+    // la muñeca se ubica según dónde aparece en la imagen (como en un espejo); la forma de la mano sale de las medidas en metros
+    const mx = (0.5 - lm[0].x) * 0.85, my = (0.5 - lm[0].y) * 0.62;
+    const ancho = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y);           // cuanto más grande se ve, más cerca está
+    const mz = -0.30 - THREE.MathUtils.clamp((ancho - 0.10) * 1.2, -0.08, 0.14);
+    MP_A_XR.forEach((idx, j) => {
+      const a = wl[idx[0]], b = wl[idx[idx.length - 1]], f = idx.length > 1 ? 0.35 : 1;
+      const x = a.x + (b.x - a.x) * f - wl[0].x, y = a.y + (b.y - a.y) * f - wl[0].y, z = a.z + (b.z - a.z) * f - wl[0].z;
+      mias.poner(m, j, _v.set(cabeza0.x + mx - x, cabeza0.y - 0.15 + my - y, cabeza0.z + mz + z));
+    });
+    mias.vis[m] = true;
+  });
 }
 
 const pa = new THREE.Vector3(), pb = new THREE.Vector3(); let tocando = false;
@@ -273,8 +345,8 @@ function paso(dt, t) {
     if (tFase > 2) { otras.opacidad = Math.min(1, (tFase - 2) / 3); reproducir(gesto, tFase, otras); }
     if (tFase > 25 && !enXR) empezar();
   }
-  mias.actualizar(dt); otras.actualizar(dt);
-  estado.textContent = `fase: ${fase}\ntoques: ${toques}\ngestos guardados: ${guardados.length}\n${enXR ? 'en el casco' : 'vista de prueba (mouse = mano)'}`;
+  mias.actualizar(dt); otras.actualizar(dt); moverMar(dt, t);
+  estado.textContent = `fase: ${fase}\ntoques: ${toques}\ngestos guardados: ${guardados.length}\n${enXR ? 'en el casco' : detector ? 'cámara de la compu' : 'vista de prueba (mouse = mano)'}`;
 }
 
 let antes = 0;
@@ -298,9 +370,15 @@ async function entrar() {
   btn.style.display = 'none'; empezar();
 }
 btn.addEventListener('click', entrar);
+document.getElementById('camara').addEventListener('click', async e => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  ayuda.textContent = 'Cargando el seguimiento de manos…'; e.target.disabled = true;
+  try { await activarCamara(); document.getElementById('panel').style.display = 'none'; camera.rotation.x = -0.42; camera.fov = 72; camera.updateProjectionMatrix(); empezar(); }
+  catch (err) { ayuda.textContent = 'No pude usar la cámara: ' + err.message; e.target.disabled = false; }
+});
 document.getElementById('borrar').addEventListener('click', () => { localStorage.removeItem(CLAVE); guardados = []; ayuda.textContent = 'Gestos borrados.'; });
 if (params.has('auto')) { btn.style.display = 'none'; empezar(); }
-window.__proto = { get fase() { return fase; }, get toques() { return toques; }, get guardados() { return guardados.length; }, saltar(f) { tFase = f; } };
+window.__proto = { get camara() { return !!detector; }, get veo() { return mias.vis.slice(); }, get mar() { return mar.length; }, get fase() { return fase; }, get toques() { return toques; }, get guardados() { return guardados.length; }, saltar(f) { tFase = f; } };
 </script>
 </body>
 </html>
