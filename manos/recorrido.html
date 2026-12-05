@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Las manos que quedan · prototipo del mecanismo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07040a; color: #f3ece4; font-family: system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #panel { position: fixed; left: 32px; bottom: 32px; max-width: 520px; }
+  #panel h1 { font-weight: 400; font-size: 28px; margin: 0 0 8px; }
+  #panel p { font-size: 16px; line-height: 1.45; margin: 0 0 14px; opacity: .85; }
+  button { font: inherit; font-size: 20px; padding: 14px 26px; border-radius: 6px; border: 1px solid #f3c11b; background: #f3c11b; color: #1a0f1f; cursor: pointer; margin-right: 10px; }
+  button.sec { background: transparent; color: #f3ece4; border-color: #6d5a75; font-size: 15px; padding: 10px 16px; }
+  #estado { position: fixed; right: 24px; top: 20px; font-size: 14px; opacity: .7; text-align: right; white-space: pre-line; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Las manos que quedan · recorrido completo</h1>
+  <p id="ayuda">Primera versión de punta a punta, sin probar en casco. Elegí hasta dónde llega la sesión. Sin casco: tocá «Probar con la cámara», aceptá el permiso y mostrale las manos a la cámara de la compu. Con casco: abrí esta página en su navegador, tocá «Entrar» y dejá los controles a un lado.</p>
+  <button id="entrar">Entrar</button>
+  <button id="camara">Probar con la cámara</button>
+  <select id="hasta" style="font:inherit;font-size:15px;padding:10px;background:#1a1220;color:#f3ece4;border:1px solid #6d5a75;border-radius:6px"><option value="crear">Hasta crear (completa)</option><option value="hacer">Hasta hacer</option><option value="ser">Solo ser</option></select>
+  <button id="borrar" class="sec">Borrar gestos guardados</button>
+</div>
+<div id="estado"></div>
+<video id="video" playsinline muted style="position:fixed;right:24px;bottom:24px;width:200px;border-radius:6px;transform:scaleX(-1);opacity:.55;display:none"></video>
+
+<script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- constantes ----------
+const NOMBRES = ['wrist',
+  'thumb-metacarpal','thumb-phalanx-proximal','thumb-phalanx-distal','thumb-tip',
+  'index-finger-metacarpal','index-finger-phalanx-proximal','index-finger-phalanx-intermediate','index-finger-phalanx-distal','index-finger-tip',
+  'middle-finger-metacarpal','middle-finger-phalanx-proximal','middle-finger-phalanx-intermediate','middle-finger-phalanx-distal','middle-finger-tip',
+  'ring-finger-metacarpal','ring-finger-phalanx-proximal','ring-finger-phalanx-intermediate','ring-finger-phalanx-distal','ring-finger-tip',
+  'pinky-finger-metacarpal','pinky-finger-phalanx-proximal','pinky-finger-phalanx-intermediate','pinky-finger-phalanx-distal','pinky-finger-tip'];
+const NJ = 25;
+const HUESOS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[8,9],[0,10],[10,11],[11,12],[12,13],[13,14],
+  [0,15],[15,16],[16,17],[17,18],[18,19],[0,20],[20,21],[21,22],[22,23],[23,24],[5,10],[10,15],[15,20]];
+const HZ = 20;                 // muestras por segundo al grabar
+const DUR_GRABAR = 12;         // segundos que dura el gesto propio
+const DIST_FRENTE = 0.75;      // metros entre las dos personas imaginarias
+const DIST_TOQUE = 0.09;       // metros entre palmas para que se enciendan
+const MAX_GUARDADOS = 6;
+const CLAVE = 'manos-que-quedan-v1';
+const AUSENTE = -32768;
+const params = new URLSearchParams(location.search);
+
+// ---------- escena ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07040a);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 50);
+camera.position.set(0, 1.15, 0);   // ojos de una persona sentada
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// horizonte muy tenue para que la oscuridad tenga piso y no desoriente
+{
+  const g = new THREE.RingGeometry(5.8, 6, 96); g.rotateX(-Math.PI / 2);
+  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3a2244, transparent: true, opacity: .55 })));
+}
+
+function texturaPunto() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.35, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+}
+const TEX = texturaPunto();
+
+// Un par de manos dibujado con puntos de luz y líneas finas
+class ManosDeLuz {
+  constructor(color, tam = 0.022, brasas = 0) {
+    this.pos = new Float32Array(NJ * 2 * 3);
+    this.vis = [false, false];
+    this.base = new THREE.Color(color);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.matP = new THREE.PointsMaterial({ map: TEX, color, size: tam, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    this.puntos = new THREE.Points(g, this.matP); this.puntos.frustumCulled = false;
+    this.lin = new Float32Array(HUESOS.length * 2 * 2 * 3);
+    const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.BufferAttribute(this.lin, 3));
+    this.matL = new THREE.LineBasicMaterial({ color, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.lineas = new THREE.LineSegments(gl, this.matL); this.lineas.frustumCulled = false;
+    this.grupo = new THREE.Group(); this.grupo.add(this.puntos, this.lineas);
+    this.tam = tam; this.brillo = 0; this.opacidad = 1;
+    if (brasas) {
+      const N = this.nb = brasas; this.bp = new Float32Array(N * 3).fill(-99); this.bc = new Float32Array(N * 3); this.bv = new Float32Array(N * 4); this.bi = 0; this.bacum = 0;
+      const gb = new THREE.BufferGeometry(); gb.setAttribute('position', new THREE.BufferAttribute(this.bp, 3)); gb.setAttribute('color', new THREE.BufferAttribute(this.bc, 3));
+      this.brasas = new THREE.Points(gb, new THREE.PointsMaterial({ map: TEX, size: tam * .55, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.brasas.frustumCulled = false; this.grupo.add(this.brasas);
+    }
+  }
+  brasear(dt) {
+    if (!this.brasas) return;
+    const N = this.nb, col = this.matP.color;
+    // nacen pocas cuando la mano está sola y más cuando se enciende; siempre suben despacio
+    this.bacum += dt * (14 + this.brillo * 70) * this.opacidad;
+    while (this.bacum >= 1) { this.bacum -= 1;
+      const m = Math.random() < .5 ? 0 : 1; if (!this.vis[m]) continue;
+      const j = (m * NJ + Math.floor(Math.random() * NJ)) * 3, k = this.bi = (this.bi + 1) % N;
+      this.bp[k * 3] = this.pos[j]; this.bp[k * 3 + 1] = this.pos[j + 1]; this.bp[k * 3 + 2] = this.pos[j + 2];
+      this.bv[k * 4] = (Math.random() - .5) * .012; this.bv[k * 4 + 1] = .025 + Math.random() * .035; this.bv[k * 4 + 2] = (Math.random() - .5) * .012; this.bv[k * 4 + 3] = 1;
+    }
+    for (let k = 0; k < N; k++) { const v = this.bv[k * 4 + 3]; if (v <= 0) continue;
+      const nv = this.bv[k * 4 + 3] = Math.max(0, v - dt / 2.4);
+      this.bp[k * 3] += this.bv[k * 4] * dt; this.bp[k * 3 + 1] += this.bv[k * 4 + 1] * dt; this.bp[k * 3 + 2] += this.bv[k * 4 + 2] * dt;
+      const a = nv * nv * .8 * this.opacidad; this.bc[k * 3] = col.r * a; this.bc[k * 3 + 1] = col.g * a * .8; this.bc[k * 3 + 2] = col.b * a * .6;
+      if (nv === 0) this.bp[k * 3 + 1] = -99;
+    }
+    this.brasas.geometry.attributes.position.needsUpdate = true; this.brasas.geometry.attributes.color.needsUpdate = true;
+  }
+  poner(m, j, v) { const i = (m * NJ + j) * 3; this.pos[i] = v.x; this.pos[i + 1] = v.y; this.pos[i + 2] = v.z; }
+  leer(m, j, out) { const i = (m * NJ + j) * 3; return out.set(this.pos[i], this.pos[i + 1], this.pos[i + 2]); }
+  palma(m, out) { const a = (m * NJ) * 3, b = (m * NJ + 11) * 3; return out.set((this.pos[a] + this.pos[b]) / 2, (this.pos[a + 1] + this.pos[b + 1]) / 2, (this.pos[a + 2] + this.pos[b + 2]) / 2); }
+  actualizar(dt) {
+    // las manos que no se ven se mandan lejos para no dibujarlas
+    for (let m = 0; m < 2; m++) if (!this.vis[m]) for (let j = 0; j < NJ; j++) { const i = (m * NJ + j) * 3; this.pos[i + 1] = -99; }
+    let k = 0;
+    for (let m = 0; m < 2; m++) for (const [a, b] of HUESOS) for (const j of [a, b]) { const i = (m * NJ + j) * 3; this.lin[k++] = this.pos[i]; this.lin[k++] = this.pos[i + 1]; this.lin[k++] = this.pos[i + 2]; }
+    this.puntos.geometry.attributes.position.needsUpdate = true; this.lineas.geometry.attributes.position.needsUpdate = true;
+    this.brillo = Math.max(0, this.brillo - dt * 0.6);     // el encendido se apaga despacio, sin destellos
+    const b = this.brillo;
+    this.matP.size = this.tam * (1 + b * 1.4);
+    this.matP.color.copy(this.base).lerp(new THREE.Color(0xfff2c4), b * .8);
+    this.matP.opacity = this.opacidad; this.matL.opacity = (.35 + b * .5) * this.opacidad;
+    this.matL.color.copy(this.matP.color);
+    this.brasear(dt);
+  }
+}
+
+const mias = new ManosDeLuz(0xffd9a0, 0.022, 500);
+const otras = new ManosDeLuz(0xff8a2a, 0.026, 700);
+scene.add(mias.grupo, otras.grupo);
+otras.opacidad = 0;
+
+// cartel de texto dentro del mundo (letra grande, bajo la línea de la mirada)
+const cartel = (() => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
+  const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.position.set(0, 0.78, -1.3); m.rotation.x = -0.25; scene.add(m);
+  let actual = '';
+  return { decir(t) { if (t === actual) return; actual = t; const x = c.getContext('2d'); x.clearRect(0, 0, 1024, 256);
+      x.font = '54px system-ui, sans-serif'; x.fillStyle = '#f3ece4'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      const l = t.split('\n'); l.forEach((s, i) => x.fillText(s, 512, 128 + (i - (l.length - 1) / 2) * 70)); tex.needsUpdate = true; }, malla: m };
+})();
+
+// aro que muestra cuánto falta de la grabación
+const aro = new THREE.Mesh(new THREE.RingGeometry(0.045, 0.052, 64, 1, 0, 0.001), new THREE.MeshBasicMaterial({ color: 0xf3c11b, side: THREE.DoubleSide }));
+aro.position.set(0, 0.95, -1.25); aro.visible = false; scene.add(aro);
+function progreso(p) { aro.geometry.dispose(); aro.geometry = new THREE.RingGeometry(0.045, 0.052, 64, 1, Math.PI / 2, -Math.max(.001, p) * Math.PI * 2); }
+
+// ---------- mano de prueba (para ver la página sin casco y para el gesto de ejemplo) ----------
+function manoSintetica(m, centro, apertura, giro, destino) {
+  const lado = m === 0 ? -1 : 1;                       // 0 izquierda, 1 derecha
+  const v = new THREE.Vector3();
+  destino.poner(m, 0, centro);
+  const dedos = [[-0.9, 0.035, 3], [-0.32, 0.085, 4], [0, 0.092, 4], [0.28, 0.086, 4], [0.58, 0.075, 4]];
+  let j = 1;
+  dedos.forEach(([ang, base, n], d) => {
+    const a = ang * lado * (0.55 + apertura * 0.6) + giro;
+    for (let s = 0; s < (d === 0 ? 4 : 5); s++) {
+      const largo = d === 0 ? base + s * 0.028 : (s === 0 ? base * .55 : base + (s - 1) * 0.026 * (0.35 + apertura * .65) + (s > 0 ? 0.02 : 0));
+      v.set(centro.x + Math.sin(a) * largo, centro.y + Math.cos(a) * largo, centro.z - (1 - apertura) * 0.012 * s);
+      destino.poner(m, j++, v);
+    }
+  });
+  destino.vis[m] = true;
+}
+
+// ---------- guardar y leer gestos ----------
+function leerGuardados() { try { return JSON.parse(localStorage.getItem(CLAVE)) || []; } catch { return []; } }
+function guardar(lista) {
+  while (lista.length > MAX_GUARDADOS) lista.shift();
+  for (;;) { try { localStorage.setItem(CLAVE, JSON.stringify(lista)); return; } catch { if (!lista.length) return; lista.shift(); } }
+}
+function gestoDeEjemplo() {            // solo para que la primera persona tenga con quién encontrarse; es sintético
+  const n = HZ * 10, tmp = new ManosDeLuz(0xffffff), c = new THREE.Vector3(), cuadros = [];
+  for (let f = 0; f < n; f++) {
+    const t = f / n * Math.PI * 2, ap = .55 + .45 * Math.sin(t);
+    manoSintetica(0, c.set(-0.14 - .03 * Math.sin(t), -0.28 + .05 * Math.sin(t * 2), -0.36), ap, .15 * Math.sin(t), tmp);
+    manoSintetica(1, c.set(0.14 + .03 * Math.sin(t), -0.28 + .05 * Math.cos(t * 2), -0.36), ap, -.15 * Math.sin(t), tmp);
+    cuadros.push(Array.from(tmp.pos, x => Math.round(x * 1000)));
+  }
+  return { fecha: 'ejemplo', hz: HZ, ejemplo: true, cuadros };
+}
+
+// ---------- estado ----------
+let guardados = leerGuardados();
+let fase = 'espera';                 // espera, llegar, ser, encuentro (hacer), puente, grabar (crear), soltar, volver, fin
+const VEL = params.has('rapido') ? 4 : 1; let pausa = false, luz = 1, energia = 0, hasta = 'crear';
+const T = { llegar: 18, ser: 45, hacerMin: 40, hacerMax: 150, soltar: 45, volver: 14 };
+let tFase = 0, toques = 0, gesto = null, grabando = null, tMuestra = 0, enXR = false;
+const cabeza0 = new THREE.Vector3(0, 1.15, 0); let yaw0 = 0;
+const estado = document.getElementById('estado');
+const raton = new THREE.Vector2(0, -0.2);
+addEventListener('pointermove', e => raton.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
+
+let audio = null;
+function tono(f = 330, dur = 1.6) {
+  if (!audio) return; const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .08); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .05);
+}
+
+function empezar() {
+  guardados = leerGuardados();
+  gesto = guardados.length ? guardados[guardados.length - 1] : gestoDeEjemplo();
+  // dónde está la cabeza y hacia dónde mira al empezar: el encuentro se arma frente a esa posición
+  const cam = enXR ? renderer.xr.getCamera() : camera;
+  cam.getWorldPosition(cabeza0); const d = new THREE.Vector3(); cam.getWorldDirection(d); yaw0 = Math.atan2(-d.x, -d.z);
+  if (cabeza0.y < 0.6) cabeza0.y = 1.15;
+  cartel.malla.position.set(cabeza0.x - Math.sin(yaw0) * 1.3, cabeza0.y - 0.37, cabeza0.z - Math.cos(yaw0) * 1.3); cartel.malla.rotation.set(-0.25, yaw0, 0, 'YXZ');
+  aro.position.set(cabeza0.x - Math.sin(yaw0) * 1.25, cabeza0.y - 0.18, cabeza0.z - Math.cos(yaw0) * 1.25); aro.rotation.set(0, yaw0, 0);
+  hasta = document.getElementById('hasta').value; luz = 1; pausa = false;
+  fase = 'llegar'; tFase = 0; toques = 0; otras.opacidad = 0; armarMar(); armarCasa(); armarHalo(); estela.limpiar();
+  cartel.decir('Qué bueno que estés acá.');
+}
+
+// lleva un punto grabado (relativo a la cabeza de quien grabó, en mm) al lugar de quien está enfrente
+const _v = new THREE.Vector3();
+function alFrente(x, y, z, out, D = DIST_FRENTE, ang = 0) {
+  // giro de 180° sobre el eje vertical y corrimiento: la otra persona queda sentada frente a mí
+  const rx = -x / 1000, ry = y / 1000, rz = -z / 1000 - D;
+  const c = Math.cos(yaw0 + ang), s = Math.sin(yaw0 + ang);
+  return out.set(cabeza0.x + rx * c + rz * s, cabeza0.y + ry, cabeza0.z - rx * s + rz * c);
+}
+function reproducir(g, t, destino, D, ang) {
+  const n = g.cuadros.length, f = Math.floor(t * g.hz) % n, c = g.cuadros[f];
+  for (let m = 0; m < 2; m++) {
+    destino.vis[m] = c[m * NJ * 3 + 1] !== AUSENTE;
+    if (destino.vis[m]) for (let j = 0; j < NJ; j++) { const i = (m * NJ + j) * 3; destino.poner(m, j, alFrente(c[i], c[i + 1], c[i + 2], _v, D, ang)); }
+  }
+}
+function relativoACabeza(p, out) {     // inverso: de mi espacio a «relativo a mi cabeza mirando al frente», en mm
+  const dx = p.x - cabeza0.x, dz = p.z - cabeza0.z, c = Math.cos(-yaw0), s = Math.sin(-yaw0);
+  return out.set(Math.round((dx * c + dz * s) * 1000), Math.round((p.y - cabeza0.y) * 1000), Math.round((-dx * s + dz * c) * 1000));
+}
+
+const mar = [];
+function armarMar() {
+  mar.forEach(o => scene.remove(o.manos.grupo)); mar.length = 0;
+  const viejos = guardados.filter(g => g !== gesto).slice(-7); const ej = gestoDeEjemplo(); while (viejos.length < 5) viejos.push(ej);   // si todavía pasó poca gente, se completa con gestos de ejemplo
+  viejos.forEach((g, i) => { const manos = new ManosDeLuz(0xff7a2a, 0.05, 0); manos.opacidad = 0; scene.add(manos.grupo);
+    const lado = i % 2 ? 1 : -1, n = Math.floor(i / 2) + 1;
+    mar.push({ g, manos, D: 3.2 + n * .5, ang: lado * (.38 + (n - 1) * .3), fase: i * 2.3 }); });
+}
+let bandada = 0, guia = 0;
+function moverMar(dt, t) {
+  // lejos y quietos durante casi todo el recorrido; en «soltar» se acercan y pasan juntos, siguiendo las manos
+  const b = bandada;
+  for (const o of mar) { o.manos.opacidad = Math.min((.5 + b * .4) * luz, o.manos.opacidad + dt * .08);
+    const D = o.D * (1 - b * .45), ang = o.ang * (1 - b * .35) + b * (Math.sin(t * .22 + o.fase) * .45 + guia);
+    o.manos.tam = .05 * (1 - b * .4); reproducir(o.g, t * .6 + o.fase, o.manos, D, ang); o.manos.actualizar(dt); } }
+
+// ---------- la casa: a lo lejos, dibujada en luz; cada gesto guardado enciende un espacio ----------
+// Es un esquema provisorio de dos plantas. Cuando se elija, se reemplaza por la maqueta real de Gervital.
+const casa = { grupo: new THREE.Group(), fuegos: [], centros: [] };
+function armarCasa() {
+  scene.remove(casa.grupo); casa.grupo = new THREE.Group(); casa.fuegos = []; casa.centros = [];
+  const A = 1.5, Hc = 1.1, F = 1.2, cols = 4, filas = 2, p = [];
+  const linea = (a, b) => { for (let i = 0; i <= 36; i++) { const k = i / 36; p.push(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k); } };
+  const x0 = -cols * A / 2;
+  for (let c = 0; c <= cols; c++) for (const z of [0, -F]) linea([x0 + c * A, 0, z], [x0 + c * A, filas * Hc, z]);
+  for (let f = 0; f <= filas; f++) for (const z of [0, -F]) linea([x0, f * Hc, z], [x0 + cols * A, f * Hc, z]);
+  for (let c = 0; c <= cols; c++) for (let f = 0; f <= filas; f++) linea([x0 + c * A, f * Hc, 0], [x0 + c * A, f * Hc, -F]);
+  for (const z of [0, -F]) { linea([x0, filas * Hc, z], [0, filas * Hc + .9, z]); linea([x0 + cols * A, filas * Hc, z], [0, filas * Hc + .9, z]); }
+  linea([0, filas * Hc + .9, 0], [0, filas * Hc + .9, -F]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  casa.mat = new THREE.PointsMaterial({ map: TEX, color: 0x8f7fe0, size: .085, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  casa.grupo.add(new THREE.Points(g, casa.mat));
+  for (let f = 0; f < filas; f++) for (let c = 0; c < cols; c++) {
+    const q = []; for (let i = 0; i < 90; i++) { const h = Math.pow(Math.random(), 1.6), r = .22 * Math.pow(1 - h, 1.3) * Math.sqrt(Math.random()), a = Math.random() * 6.283; q.push(Math.cos(a) * r, h * .6, Math.sin(a) * r); }
+    const gf = new THREE.BufferGeometry(); gf.setAttribute('position', new THREE.Float32BufferAttribute(q, 3));
+    const m = new THREE.PointsMaterial({ map: TEX, color: 0xffb04a, size: .16, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const o = new THREE.Points(gf, m); o.position.set(x0 + (c + .5) * A, f * Hc + .08, -F / 2); o.userData.meta = 0; casa.grupo.add(o); casa.fuegos.push(o);
+  }
+  const d = 9; casa.grupo.position.set(cabeza0.x - Math.sin(yaw0) * d, Math.max(0, cabeza0.y - 1.25), cabeza0.z - Math.cos(yaw0) * d); casa.grupo.rotation.y = yaw0;
+  scene.add(casa.grupo); casa.grupo.updateMatrixWorld(true);
+  const n = Math.min(guardados.length, casa.fuegos.length - 1);            // siempre queda al menos un espacio por encender
+  casa.fuegos.forEach((o, i) => { o.userData.meta = i < n ? 1 : 0; casa.centros.push(o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, .2, 0))); });
+  casa.proximo = n;
+}
+function moverCasa(dt, t) { casa.mat.opacity = Math.min(1 * luz, casa.mat.opacity + dt * .12);
+  casa.fuegos.forEach((o, i) => { const m = o.material; m.opacity += (o.userData.meta * luz * (.75 + .25 * Math.sin(t * 1.3 + i)) - m.opacity) * Math.min(1, dt * .8); }); }
+
+// ---------- el halo: alcanza con estar; se aviva con cualquier movimiento ----------
+let halo = null;
+function armarHalo() { if (halo) scene.remove(halo); const p = [];
+  for (let i = 0; i < 700; i++) { const a = Math.random() * 6.283, r = .58 + (Math.random() - .5) * .05; p.push(cabeza0.x + Math.cos(a) * r, cabeza0.y - .34 + (Math.random() - .5) * .03, cabeza0.z + Math.sin(a) * r); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  halo = new THREE.Points(g, new THREE.PointsMaterial({ map: TEX, color: 0xffd9a0, size: .016, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); halo.frustumCulled = false; scene.add(halo); }
+const palmaAntes = [new THREE.Vector3(), new THREE.Vector3()]; let tTonoSer = 0;
+function medirEnergia(dt) { let v = 0;
+  for (let m = 0; m < 2; m++) if (mias.vis[m]) { mias.palma(m, pa); const d = pa.distanceTo(palmaAntes[m]); if (d < .3) v = Math.max(v, d / dt); palmaAntes[m].copy(pa); }
+  energia += (Math.min(1, v / .5) - energia) * Math.min(1, dt * 3); }
+
+// ---------- la estela: mientras deja su gesto, las puntas de los dedos dibujan ----------
+const estela = (() => { const N = 2400, p = new Float32Array(N * 3).fill(-99), c = new Float32Array(N * 3), v = new Float32Array(N); let i = 0;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const o = new THREE.Points(g, new THREE.PointsMaterial({ map: TEX, size: .009, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); o.frustumCulled = false; scene.add(o);
+  return { poner(q) { p[i * 3] = q.x; p[i * 3 + 1] = q.y; p[i * 3 + 2] = q.z; v[i] = 1; i = (i + 1) % N; },
+    mover(dt, vida = 9) { for (let k = 0; k < N; k++) { if (v[k] <= 0) continue; v[k] = Math.max(0, v[k] - dt / vida); const a = v[k] * luz; c[k * 3] = a * .55; c[k * 3 + 1] = a * .36; c[k * 3 + 2] = a * .14; if (!v[k]) p[k * 3 + 1] = -99; } g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; },
+    limpiar() { v.fill(0); p.fill(-99); } }; })();
+
+// ---------- el fuego que vuela a la casa ----------
+const bola = (() => { const q = []; for (let i = 0; i < 160; i++) { const r = .05 * Math.cbrt(Math.random()), a = Math.random() * 6.283, u = Math.random() * 2 - 1, s = Math.sqrt(1 - u * u); q.push(s * Math.cos(a) * r, u * r, s * Math.sin(a) * r); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3));
+  const o = new THREE.Points(g, new THREE.PointsMaterial({ map: TEX, color: 0xffc46a, size: .03, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); o.visible = false; o.frustumCulled = false; scene.add(o); return o; })();
+const bolaDe = new THREE.Vector3();
+
+const manosXR = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
+manosXR.forEach(h => scene.add(h));
+const lateralidad = [null, null];
+manosXR.forEach((h, i) => h.addEventListener('connected', e => { lateralidad[i] = e.data.handedness; }));
+
+function leerMisManos(t) {
+  mias.vis[0] = mias.vis[1] = false;
+  if (enXR) {
+    manosXR.forEach((h, i) => {
+      const w = h.joints && h.joints['wrist']; if (!w || !w.visible) return;
+      const m = lateralidad[i] === 'left' ? 0 : 1;
+      NOMBRES.forEach((nom, j) => { const jt = h.joints[nom]; if (jt) mias.poner(m, j, jt.getWorldPosition(_v)); });
+      mias.vis[m] = true;
+    });
+  } else if (detector) {
+    leerCamara();
+  } else {
+    // sin casco: el mouse mueve una mano derecha de prueba
+    const c = new THREE.Vector3(raton.x * 0.45, 1.15 + raton.y * 0.32 - 0.05, -0.36);
+    manoSintetica(1, c, .75 + .25 * Math.sin(t * 1.3), 0, mias);
+  }
+}
+
+// manos reales vistas por la cámara de la compu (para probar sin casco)
+let detector = null, ultimoVideo = -1, ultimaDeteccion = null; const video = document.getElementById('video');
+const MP_A_XR = [[0], [1], [2], [3], [4], [0, 5], [5], [6], [7], [8], [0, 9], [9], [10], [11], [12], [0, 13], [13], [14], [15], [16], [0, 17], [17], [18], [19], [20]];
+async function activarCamara() {
+  const { FilesetResolver, HandLandmarker } = await import('./mediapipe/vision_bundle.mjs');
+  const fs = await FilesetResolver.forVisionTasks('./mediapipe/wasm');
+  const opciones = d => ({ baseOptions: { modelAssetPath: './mediapipe/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 2 });
+  let det; try { det = await HandLandmarker.createFromOptions(fs, opciones('GPU')); } catch { det = await HandLandmarker.createFromOptions(fs, opciones('CPU')); }
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+  await video.play(); video.style.display = ''; detector = det;
+}
+function leerCamara() {
+  if (video.readyState >= 2 && video.currentTime !== ultimoVideo) { ultimoVideo = video.currentTime; ultimaDeteccion = detector.detectForVideo(video, performance.now()); }
+  const r = ultimaDeteccion; if (!r || !r.landmarks) return;
+  const usadas = [false, false];
+  r.landmarks.forEach((lm, h) => {
+    const wl = r.worldLandmarks[h], etiqueta = r.handedness?.[h]?.[0]?.categoryName;
+    let m = etiqueta === 'Left' ? 1 : 0;                 // la cámara no está espejada, así que la etiqueta viene cruzada
+    if (usadas[m]) m = 1 - m; usadas[m] = true;
+    // la muñeca se ubica según dónde aparece en la imagen (como en un espejo); la forma de la mano sale de las medidas en metros
+    const mx = (0.5 - lm[0].x) * 0.85, my = (0.5 - lm[0].y) * 0.62;
+    const ancho = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y);           // cuanto más grande se ve, más cerca está
+    const mz = -0.30 - THREE.MathUtils.clamp((ancho - 0.10) * 1.2, -0.08, 0.14);
+    MP_A_XR.forEach((idx, j) => {
+      const a = wl[idx[0]], b = wl[idx[idx.length - 1]], f = idx.length > 1 ? 0.35 : 1;
+      const x = a.x + (b.x - a.x) * f - wl[0].x, y = a.y + (b.y - a.y) * f - wl[0].y, z = a.z + (b.z - a.z) * f - wl[0].z;
+      mias.poner(m, j, _v.set(cabeza0.x + mx - x, cabeza0.y - 0.15 + my - y, cabeza0.z + mz + z));
+    });
+    mias.vis[m] = true;
+  });
+}
+
+const pa = new THREE.Vector3(), pb = new THREE.Vector3(); let tocando = false;
+function paso(dt, t) {
+  if (pausa) return;
+  tFase += dt * VEL;
+  leerMisManos(t); medirEnergia(dt);
+  if (fase === 'llegar') {
+    if (tFase > T.llegar) { fase = 'ser'; tFase = 0; cartel.decir('Estas son tus manos.'); }
+  } else if (fase === 'ser') {
+    // nada que lograr: el halo está siempre y cualquier movimiento lo aviva
+    halo.material.opacity = Math.min(1, (.22 + energia * .7) * Math.min(1, tFase / 4)) * luz; halo.material.size = .016 * (1 + energia * 1.5);
+    mias.brillo = Math.max(mias.brillo, energia * .8);
+    tTonoSer -= dt; if (energia > .35 && tTonoSer <= 0) { tono([262, 294, 330, 392, 440][Math.floor(Math.random() * 5)], 1.8); tTonoSer = 1.4; }
+    if (tFase > T.ser) { if (hasta === 'ser') irASoltar(false); else { fase = 'encuentro'; tFase = 0; toques = 0; cartel.decir(gesto.ejemplo ? 'Estas manos son de ejemplo.\nAcercá las tuyas.' : 'Alguien estuvo acá antes.\nAcercá tus manos.'); } }
+  } else if (fase === 'encuentro') {
+    halo.material.opacity = Math.max(.1 * luz, halo.material.opacity - dt * .1);
+    otras.opacidad = Math.min(1, tFase / 3);                 // aparecen despacio
+    // si pasa un rato y no se acercó, las manos de enfrente vienen ellas: nadie se queda sin el encuentro
+    const acerca = THREE.MathUtils.smoothstep(tFase, 25, 45);
+    reproducir(gesto, tFase, otras, DIST_FRENTE - acerca * .34);
+    let cerca = false;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) if (mias.vis[a] && otras.vis[b] && mias.palma(a, pa).distanceTo(otras.palma(b, pb)) < DIST_TOQUE) cerca = true;
+    if (cerca) { mias.brillo = Math.min(1, mias.brillo + dt * 2.5); otras.brillo = Math.min(1, otras.brillo + dt * 2.5); }
+    if (cerca && !tocando) { toques++; tono(294 + (toques % 4) * 55); }
+    tocando = cerca;
+    if ((toques >= 2 && tFase > T.hacerMin && !cerca) || tFase > T.hacerMax) { if (hasta === 'hacer') irASoltar(false); else { fase = 'puente'; tFase = 0; cartel.decir('Ahora dejá tu gesto\npara quien venga después.'); } }
+  } else if (fase === 'puente') {
+    reproducir(gesto, tFase, otras); otras.opacidad = Math.max(0, 1 - tFase / 4);
+    if (tFase > 5) { fase = 'grabar'; tFase = 0; tMuestra = 0; grabando = []; aro.visible = true; cartel.decir('Mové tus manos como quieras.'); tono(392, 1); }
+  } else if (fase === 'grabar') {
+    otras.vis[0] = otras.vis[1] = false; progreso(tFase / DUR_GRABAR);
+    for (let m = 0; m < 2; m++) if (mias.vis[m]) for (const j of [4, 9, 14, 19, 24]) estela.poner(mias.leer(m, j, pa));
+    tMuestra += dt;
+    while (tMuestra >= 1 / HZ) {
+      tMuestra -= 1 / HZ; const c = new Array(NJ * 2 * 3);
+      for (let m = 0; m < 2; m++) for (let j = 0; j < NJ; j++) { const i = (m * NJ + j) * 3;
+        if (mias.vis[m]) { relativoACabeza(mias.leer(m, j, pa), pb); c[i] = pb.x; c[i + 1] = pb.y; c[i + 2] = pb.z; } else { c[i] = 0; c[i + 1] = AUSENTE; c[i + 2] = 0; } }
+      grabando.push(c);
+    }
+    if (tFase >= DUR_GRABAR) {
+      aro.visible = false;
+      const conManos = grabando.filter(c => c[1] !== AUSENTE || c[NJ * 3 + 1] !== AUSENTE).length;
+      if (conManos > HZ * 2) { guardados.push({ fecha: new Date().toISOString().slice(0, 16), hz: HZ, cuadros: grabando }); guardar(guardados);
+        gesto = guardados[guardados.length - 1]; irASoltar(true); }
+      else irASoltar(false);          // si no hubo gesto no se guarda nada y nadie se lo señala
+    }
+  } else if (fase === 'soltar') {
+    bandada = Math.min(1, bandada + dt * .12 * VEL);
+    guia = 0; for (let m = 0; m < 2; m++) if (mias.vis[m]) { relativoACabeza(mias.palma(m, pa), pb); guia += THREE.MathUtils.clamp(pb.x / 400, -1, 1) * .5; }
+    if (bola.visible) { const k = Math.min(1, tFase / 9), e = k * k * (3 - 2 * k); bola.position.lerpVectors(bolaDe, casa.centros[casa.proximo], e); bola.position.y += Math.sin(k * Math.PI) * 1.2; bola.scale.setScalar(1 + e * 2); bola.rotation.y += dt * 2;
+      if (k >= 1) { bola.visible = false; casa.fuegos[casa.proximo].userData.meta = 1; tono(196, 3); tono(294, 3); } }
+    if (tFase > T.soltar) { fase = 'volver'; tFase = 0; cartel.decir('Hasta la próxima.'); }
+  } else if (fase === 'volver') {
+    luz = Math.max(0, 1 - tFase / T.volver);                // la luz baja despacio, nunca un corte a negro
+    halo.material.opacity *= luz; cartel.malla.material.opacity = Math.min(1, luz * 2);
+    if (tFase > T.volver + 2) { fase = 'fin'; if (!enXR) { document.getElementById('panel').style.display = ''; btn.style.display = ''; } }
+  }
+  mias.opacidad = luz; if (fase === 'soltar' || fase === 'volver' || fase === 'llegar' || fase === 'ser') otras.opacidad = 0;
+  estela.mover(dt); moverCasa(dt, t);
+  mias.actualizar(dt); otras.actualizar(dt); moverMar(dt, t);
+  estado.textContent = `fase: ${fase}\ntoques: ${toques}\ngestos guardados: ${guardados.length}\n${enXR ? 'en el casco' : detector ? 'cámara de la compu' : 'vista de prueba (mouse = mano)'}`;
+}
+
+function irASoltar(conFuego) {
+  aro.visible = false; otras.vis[0] = otras.vis[1] = false; fase = 'soltar'; tFase = 0; bandada = 0; tono(262, 2.4);
+  cartel.decir(conFuego ? 'Tu gesto va a la casa.\nAcá están los de todos.' : 'Acá están los gestos de todos.');
+  if (conFuego) { let n = 0; bolaDe.set(0, 0, 0); for (let m = 0; m < 2; m++) if (mias.vis[m]) { bolaDe.add(mias.palma(m, pa)); n++; }
+    if (n) bolaDe.multiplyScalar(1 / n); else bolaDe.set(cabeza0.x - Math.sin(yaw0) * .4, cabeza0.y - .25, cabeza0.z - Math.cos(yaw0) * .4);
+    bola.position.copy(bolaDe); bola.scale.setScalar(1); bola.visible = true; }
+}
+// quien acompaña, en la compu: P pausa, T termina con la bajada suave. En el casco, sacárselo pausa.
+addEventListener('keydown', e => { if (e.key === 'p' || e.key === 'P') pausa = !pausa; if ((e.key === 't' || e.key === 'T') && fase !== 'espera' && fase !== 'fin') { fase = 'volver'; tFase = 0; bola.visible = false; cartel.decir('Hasta la próxima.'); } });
+let antes = 0;
+renderer.setAnimationLoop(ms => { const t = ms / 1000, dt = Math.min(.05, t - antes || 0.016); antes = t; if (fase !== 'espera' && fase !== 'fin') paso(dt, t); renderer.render(scene, camera); });
+
+// ---------- botones ----------
+const btn = document.getElementById('entrar'), ayuda = document.getElementById('ayuda');
+async function entrar() {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  const hayXR = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+  if (hayXR && !params.has('sincasco')) {
+    try {
+      const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
+      await renderer.xr.setSession(s); enXR = true;
+      s.addEventListener('visibilitychange', () => { pausa = s.visibilityState !== 'visible'; });
+      s.addEventListener('end', () => { enXR = false; fase = 'espera'; document.getElementById('panel').style.display = ''; });
+      document.getElementById('panel').style.display = 'none';
+      setTimeout(empezar, 1500);          // deja que el casco ubique la cabeza antes de armar el encuentro
+      return;
+    } catch (e) { ayuda.textContent = 'No se pudo entrar en el casco: ' + e.message; }
+  } else ayuda.textContent = 'Este navegador no tiene realidad virtual. Se muestra una vista de prueba: el mouse mueve una mano.';
+  document.getElementById('panel').style.display = 'none'; if (params.has('limpio')) estado.style.display = 'none'; camera.rotation.x = -0.16; empezar();
+}
+btn.addEventListener('click', entrar);
+document.getElementById('camara').addEventListener('click', async e => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  ayuda.textContent = 'Cargando el seguimiento de manos…'; e.target.disabled = true;
+  try { await activarCamara(); document.getElementById('panel').style.display = 'none'; camera.rotation.x = -0.42; camera.fov = 72; camera.updateProjectionMatrix(); empezar(); }
+  catch (err) { ayuda.textContent = 'No pude usar la cámara: ' + err.message; e.target.disabled = false; }
+});
+document.getElementById('borrar').addEventListener('click', () => { localStorage.removeItem(CLAVE); guardados = []; ayuda.textContent = 'Gestos borrados.'; });
+if (params.has('auto')) { btn.style.display = 'none'; empezar(); }
+window.__proto = { get camara() { return !!detector; }, get veo() { return mias.vis.slice(); }, get mar() { return mar.length; }, get fase() { return fase; }, get luz() { return luz; }, get casa() { return casa.fuegos.map(o => o.userData.meta); }, get bandada() { return bandada; }, ir(f) { fase = f; tFase = 0; }, get toques() { return toques; }, get guardados() { return guardados.length; }, saltar(f) { tFase = f; } };
+</script>
+</body>
+</html>
