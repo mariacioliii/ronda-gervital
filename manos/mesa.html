@@ -21,7 +21,8 @@
   <h1>La mesa</h1>
   <p>Para quien acompaña. La persona se sienta a una mesa despejada. Escribí su nombre, elegí la música y tocá «Empezar». Durante la sesión: P pausa, T termina con calma. Versión de prueba: en pantalla el mouse hace de mano; en el casco todavía no fue probada.</p>
   <label for="nombre">Nombre (sin apellido, opcional)</label><input id="nombre" maxlength="14" autocomplete="off">
-  <label for="musica">Música</label><select id="musica"><option value="milonga">Milonga lenta (de prueba)</option><option value="vals">Vals (de prueba)</option><option value="calma">Calma (de prueba)</option><option value="nada">Sin música</option></select>
+  <label for="musica">Música</label><select id="musica"></select>
+  <p style="font-size:13px;margin:6px 0 0">Las canciones son de la lista de Gervital. Ponela a sonar desde el Spotify del centro: acá solo se elige para que la mesa pinte con sus colores y su pulso.</p>
   <label for="minutos">Duración</label><select id="minutos"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="8">8 minutos</option></select>
   <button id="entrar">Empezar</button><button id="borrar" class="sec">Borrar pinturas guardadas</button>
 </div>
@@ -180,7 +181,7 @@ const cartel = (() => { const c = document.createElement('canvas'); c.width = 10
     const l = t.split('\n'); l.forEach((s, i) => x.fillText(s, 512, 100 + (i - (l.length - 1) / 2) * 64)); tex.needsUpdate = true; } }; })();
 
 // ---------- pintura sobre la mesa: plana, como pintar con los dedos ----------
-const PALETAS = { milonga: [[.6, .38, .95], [1, .42, .4], [1, .78, .35]], vals: [[.35, .55, 1], [.7, .55, 1], [1, .9, .8]], calma: [[.3, .85, .6], [.55, .8, .5], [1, .8, .4]], nada: [[.6, .38, .95], [1, .42, .4], [1, .78, .35]] };
+const PALETAS = { tango: [[.75, .12, .22], [1, .4, .2], [1, .8, .4]], bolero: [[.95, .4, .6], [1, .5, .4], [1, .8, .65]], deaca: [[.3, .8, .55], [.4, .7, 1], [.95, .95, 1]], moverse: [[1, .5, .1], [1, .85, .2], [.95, .3, .7]], tranquilas: [[.3, .45, 1], [.65, .5, 1], [.95, .9, 1]], milonga: [[.6, .38, .95], [1, .42, .4], [1, .78, .35]], vals: [[.35, .55, 1], [.7, .55, 1], [1, .9, .8]], calma: [[.3, .85, .6], [.55, .8, .5], [1, .8, .4]], nada: [[.6, .38, .95], [1, .42, .4], [1, .78, .35]] };
 function colorDe(pal, k, out) { k = (k % 1 + 1) % 1; const t = k * 2, a = pal[t < 1 ? 0 : 1], b = pal[t < 1 ? 1 : 2], u = t < 1 ? t : t - 1; for (let i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * u; return out; }
 class Pintura {
   constructor(N, tam) { this.N = N; this.p = new Float32Array(N * 3).fill(-99); this.c = new Float32Array(N * 3); this.k = new Float32Array(N); this.n = 0; this.ult = {}; this.col = [0, 0, 0]; this.pal = PALETAS.milonga;
@@ -225,8 +226,19 @@ const AC = { Am: [110, 164.81, 220, 261.63, 329.63], Dm: [146.83, 220, 293.66, 3
 const MUSICAS = { milonga: { bpm: 84, pasos: 8, acordes: ['Am', 'Am', 'Dm', 'E'], bajo: { 0: 0, 3: 1, 6: 0 }, alto: { 2: 2, 4: 3, 5: 4, 7: 3 } },
   vals: { bpm: 96, pasos: 6, acordes: ['C', 'Am', 'F', 'G'], bajo: { 0: 0 }, alto: { 2: 2, 3: 3, 4: 2, 5: 4 } },
   calma: { bpm: 56, pasos: 8, acordes: ['Am', 'F', 'C', 'G'], bajo: { 0: 0 }, alto: { 1: 1, 2: 2, 3: 3, 4: 4, 6: 3 } } };
+// Repertorio tomado de la lista «Gervital» de Spotify (la que ya suena en el centro), agrupado por clima. El pulso de cada clima es aproximado.
+const REPERTORIO = [['Tango', 'tango', 66, ['Por una cabeza', 'El día que me quieras', 'Caminito', 'Cambalache', 'Se dice de mí']],
+  ['Boleros', 'bolero', 58, ['Bésame mucho', 'Piel canela', 'Quizás, quizás, quizás', 'Toda una vida', 'Somos novios', 'Vereda tropical']],
+  ['De acá', 'deaca', 60, ['Zamba por vos', 'A don José', 'Puerto Montt']],
+  ['Para moverse', 'moverse', 100, ['Bamboléo', 'Volare', 'La felicidad', 'Cielito lindo', 'Resistiré']],
+  ['Tranquilas', 'tranquilas', 46, ['What a wonderful world', 'My way', 'Mediterráneo', 'Concierto para piano n.º 21 de Mozart']]];
+{ const sel = document.getElementById('musica'); let h = '';
+  for (const [nom, pal, bpm, l] of REPERTORIO) h += `<optgroup label="${nom}">` + l.map(c => `<option value="${pal}|${bpm}">${c}</option>`).join('') + '</optgroup>';
+  sel.innerHTML = h + '<optgroup label="Sin Spotify"><option value="milonga">Milonga lenta (música de prueba)</option><option value="vals">Vals (música de prueba)</option><option value="calma">Calma (música de prueba)</option><option value="nada">En silencio</option></optgroup>'; }
+let paleta = 'milonga';
 let musica = null, tMus = 0, pasoMus = -1, pulso = 0, acorde = AC.Am;
-function sonar(dt) { if (!musica) return; tMus += dt; const dur = 60 / musica.bpm / 2, p = Math.floor(tMus / dur); if (p === pasoMus) return; pasoMus = p;
+function sonar(dt) { if (!musica) return; tMus += dt; if (musica.silencio) { const b = Math.floor(tMus * musica.bpm / 60); if (b !== pasoMus) { pasoMus = b; pulso = 1; } return; }   // con una canción del centro, acá solo corre el pulso
+  const dur = 60 / musica.bpm / 2, p = Math.floor(tMus / dur); if (p === pasoMus) return; pasoMus = p;
   const i = p % musica.pasos; acorde = AC[musica.acordes[Math.floor(p / musica.pasos) % musica.acordes.length]];
   if (i in musica.bajo) { cuerda(acorde[musica.bajo[i]], .5); pulso = 1; } if (i in musica.alto) cuerda(acorde[musica.alto[i]], .22); }
 
@@ -246,7 +258,7 @@ function leerManos(t) { mias.vis[0] = mias.vis[1] = false;
 // Tres momentos y nada más: apoyar las manos, pintar con música, y la pintura que se queda en la mesa con las de los demás.
 let atenua = 1, fase = 'espera', tFase = 0, pausa = false, luz = 1, nombre = '', durPintar = 300, tPinta = 0, quieta = 0, mov = 0, vuelo = null;
 const soloNombre = t => (t || '').trim().split(/\s+/)[0].slice(0, 14);
-function empezar() { nombre = soloNombre(document.getElementById('nombre').value); const m = document.getElementById('musica').value; musica = MUSICAS[m] || null; pintura.pal = PALETAS[m]; durPintar = Number(document.getElementById('minutos').value) * 60;
+function empezar() { nombre = soloNombre(document.getElementById('nombre').value); const m = document.getElementById('musica').value, [pal, bpm] = m.split('|'); paleta = pal; musica = bpm ? { silencio: true, bpm: Number(bpm) } : MUSICAS[m] || null; pintura.pal = PALETAS[pal]; durPintar = Number(document.getElementById('minutos').value) * 60;
   guardadas = leer(); armarFila(); pintura.limpiar(); pintura.grupo.position.set(0, 0, 0); pintura.grupo.scale.setScalar(1); pintura.grupo.rotation.x = 0; atenua = 1; pintura.mat.size = pintura.tam; vuelo = null; if (miFirma) { mesa.remove(miFirma); miFirma = null; }
   fase = 'apoyar'; tFase = 0; luz = 1; pausa = false; tMus = 0; pasoMus = -1; quieta = 0; tPinta = 0;
   cartel.decir((nombre ? nombre + ', a' : 'A') + 'poyá las manos\nsobre la mesa.'); }
@@ -267,11 +279,11 @@ function paso(dt, t) {
     if (quieta > 2.5 || tFase > 40) { fase = 'pintar'; tFase = 0; cartel.decir(guardadas.length ? 'Al fondo están las pinturas de quienes\nse sentaron antes. Ahora pintá la tuya.' : 'Movelas despacio.\nLa mesa se pinta con tus manos.'); cuerda(220, .4); }
   } else if (fase === 'pintar') {
     tPinta += dt; sonar(dt); vol = Math.min(1, tFase / 3) * Math.min(1, (durPintar - tFase) / 6 + .0);
-    if (mov > .004 && Math.random() < .06) cuerda(acorde[2 + Math.floor(Math.random() * 3)] * 2, .16);       // su movimiento se suma a la música
+    if (musica && !musica.silencio && mov > .004 && Math.random() < .06) cuerda(acorde[2 + Math.floor(Math.random() * 3)] * 2, .16);       // su movimiento se suma a la música
     pintura.mat.size = pintura.tam * (1 + pulso * .25);                                                       // la pintura late con el pulso
     if (tFase > 14 && tFase < durPintar - 20) cartel.decir('');
     if (tFase > durPintar) { fase = 'quedar'; tFase = 0; pintura.mat.size = pintura.tam;
-      if (pintura.n > 300) { guardadas.push({ f: new Date().toISOString().slice(0, 10), m: document.getElementById('musica').value, d: pintura.datos(), ...(nombre ? { n: nombre } : {}) }); guardar(guardadas); guardadas = leer();
+      if (pintura.n > 300) { guardadas.push({ f: new Date().toISOString().slice(0, 10), m: paleta, d: pintura.datos(), ...(nombre ? { n: nombre } : {}) }); guardar(guardadas); guardadas = leer();
         vuelo = lugar(guardadas.length - 1); cartel.decir((nombre ? nombre + ', t' : 'T') + 'u pintura queda en la mesa\nde Gervital, con las de todos.'); if (nombre) { miFirma = firma(nombre, .2); miFirma.position.set(0, .004, FONDO / 2 + .02); mesa.add(miFirma); } }
       else cartel.decir('Gracias por sentarte a la mesa.'); cuerda(110, .5); cuerda(164.81, .4); cuerda(220, .3); }
   } else if (fase === 'quedar') {
