@@ -90,8 +90,27 @@ class ManosDeLuz {
     const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.BufferAttribute(this.lin, 3));
     this.matL = new THREE.LineBasicMaterial({ color, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false });
     this.lineas = new THREE.LineSegments(gl, this.matL); this.lineas.frustumCulled = false;
-    this.grupo = new THREE.Group(); this.grupo.add(this.puntos, this.lineas);
+    this.grupo = new THREE.Group();
     this.tam = tam; this.brillo = 0; this.opacidad = 1;
+    // la mano se ve como una nube densa de puntos repartida sobre huesos y palma (las articulaciones solo la guían)
+    const ND = this.nd = 760, T = ND * 2, gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * .82;
+    this.dp = new Float32Array(T * 3); this.dj = new Uint8Array(T * 3); this.dw = new Float32Array(T * 2); this.dof = new Float32Array(T * 3);
+    const ds = new Float32Array(T), df = new Float32Array(T), TRI = [[0, 6, 21], [0, 6, 21], [0, 6, 21], [0, 2, 6], [6, 11, 21], [6, 16, 21]];
+    for (let i = 0; i < T; i++) { const m = i < ND ? 0 : 1, o = m * NJ; let r;
+      if (Math.random() < .4) { const t = TRI[(Math.random() * TRI.length) | 0]; let u = Math.random(), v = Math.random(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+        this.dj.set([o + t[0], o + t[1], o + t[2]], i * 3); this.dw.set([u, v], i * 2); r = .006; }
+      else { const h = HUESOS[(Math.random() * HUESOS.length) | 0]; this.dj.set([o + h[0], o + h[1], o + h[0]], i * 3); this.dw.set([Math.random(), 0], i * 2); r = h[0] === 0 ? .008 : .0062; }
+      this.dof.set([gs() * r, gs() * r, gs() * r], i * 3); ds[i] = tam * (.13 + Math.random() * .2); df[i] = .3 + Math.random() * .5;
+      if (Math.random() < .04) { ds[i] *= 1.9; df[i] = 1; } }
+    const gd = new THREE.BufferGeometry(); gd.setAttribute('position', new THREE.BufferAttribute(this.dp, 3)); gd.setAttribute('size', new THREE.BufferAttribute(ds, 1)); gd.setAttribute('f', new THREE.BufferAttribute(df, 1));
+    this.matD = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { col: { value: new THREE.Color(color) }, op: { value: 1 }, alto: { value: 800 }, k: { value: 1 } },
+      vertexShader: `attribute float size; attribute float f; varying float vf; uniform float alto; uniform float k;
+        void main(){ vf=f; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=max(1.5, size*k*projectionMatrix[1][1]*alto*.5/(-mv.z)); }`,
+      fragmentShader: `varying float vf; uniform vec3 col; uniform float op; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=exp(-d*d*4.5)-.011; if(a<0.) discard; a*=vf*op; gl_FragColor=vec4(col*a,a); }` });
+    this.densa = new THREE.Points(gd, this.matD); this.densa.frustumCulled = false;
+    const vp = new THREE.Vector4(); this.densa.onBeforeRender = r => { r.getCurrentViewport(vp); this.matD.uniforms.alto.value = vp.w; };
+    this.grupo.add(this.densa);
     if (brasas) {
       const N = this.nb = brasas; this.bp = new Float32Array(N * 3).fill(-99); this.bc = new Float32Array(N * 3); this.bv = new Float32Array(N * 4); this.bi = 0; this.bacum = 0;
       const gb = new THREE.BufferGeometry(); gb.setAttribute('position', new THREE.BufferAttribute(this.bp, 3)); gb.setAttribute('color', new THREE.BufferAttribute(this.bc, 3));
@@ -133,6 +152,11 @@ class ManosDeLuz {
     this.matP.color.copy(this.base).lerp(new THREE.Color(0xfff2c4), b * .8);
     this.matP.opacity = this.opacidad; this.matL.opacity = (.35 + b * .5) * this.opacidad;
     this.matL.color.copy(this.matP.color);
+    const P = this.pos, D = this.dp, J = this.dj, W = this.dw, O = this.dof;
+    for (let i = 0, T = this.nd * 2; i < T; i++) { const a = J[i * 3] * 3, b2 = J[i * 3 + 1] * 3, c = J[i * 3 + 2] * 3, u = W[i * 2], v = W[i * 2 + 1], w = 1 - u - v;
+      D[i * 3] = P[a] * w + P[b2] * u + P[c] * v + O[i * 3]; D[i * 3 + 1] = P[a + 1] * w + P[b2 + 1] * u + P[c + 1] * v + O[i * 3 + 1]; D[i * 3 + 2] = P[a + 2] * w + P[b2 + 2] * u + P[c + 2] * v + O[i * 3 + 2]; }
+    this.densa.geometry.attributes.position.needsUpdate = true;
+    this.matD.uniforms.col.value.copy(this.matP.color); this.matD.uniforms.op.value = this.opacidad * (1 + b * .6); this.matD.uniforms.k.value = 1 + b * .5;
     this.brasear(dt);
   }
 }
