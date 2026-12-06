@@ -9,7 +9,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { edgeTable, triTable } from 'three/addons/objects/MarchingCubes.js';
 
 const Q = new URLSearchParams(location.search);
-const W = +Q.get('w') || innerWidth, H = +Q.get('h') || innerHeight, CAL = Q.get('cal') || (/Quest|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'baja' : 'alta'), KQ = { alta: 1, media: .6, baja: .38 }[CAL] || .6, SS = +Q.get('ss') || (CAL == 'alta' ? Math.min(devicePixelRatio, 1.5) : 1), USECOMP = CAL != 'baja';
+const W = +Q.get('w') || innerWidth, H = +Q.get('h') || innerHeight, CAL = Q.get('cal') || (!Q.has('fija') && sessionStorage.getItem('resonancias.cal')) || (/Quest|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'baja' : 'alta'), KQ = { alta: 1, media: .6, baja: .38 }[CAL] || .6, SS = +Q.get('ss') || (CAL == 'alta' ? Math.min(devicePixelRatio, 1.5) : 1), USECOMP = CAL != 'baja';
 const VISTA = Q.get('vista') || 'escena';
 let TT = +(Q.get('t') || 0);
 const renderer = new THREE.WebGLRenderer({ antialias: CAL == 'baja', preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -632,7 +632,7 @@ function tocaAgua(e, baja) { if (!['bienvenida', 'agua', 'voz', 'encuentro', 'ci
     if (EST.fase == 'encuentro' && T - dedo.up > 2.5) { dedo.up = T; emite(0, .85); EST.llamadas = (EST.llamadas || 0) + 1; if (EST.llamadas == 1) ins(''); } else if (EST.fase == 'cierre' && T - dedo.up > 3.5) { dedo.up = T; emiteEn(dedo.x, dedo.z, .45); } } return true; }
 // ---- métricas reales
 const MET = { calidad: CAL, resolucion: Math.round(W * SS) + ' x ' + Math.round(H * SS), fps: 0, ms: 0, fisica: 0, triangulos: 0, llamadas: 0, gesto: 0, micro: 'sin pedir', notas: 0, lentos: 0, lentos0: 0, nube: NUBE ? NUBE.length + ' obras bajadas' : 'sin conexión, uso lo guardado acá' }; let nF = 0, tAc = 0, tHora = 0;
-function mide(dtReal) { nF++; tAc += dtReal; if (tAc >= 1) { MET.fps = +(nF / tAc).toFixed(1); MET.ms = +(tAc / nF * 1000).toFixed(1); nF = 0; tAc = 0; MET.fisica = +window.fisMs.toFixed(1); MET.triangulos = renderer.info.render.triangles; MET.llamadas = renderer.info.render.calls; if (EST.fase == 'inicio' && !Q.has('cal') && CAL != 'baja' && T > 2 && ++MET.lentos0 && MET.fps < 24 && Q.has('autocal')) { if (++MET.lentos >= 3) { sessionStorage.setItem('resonancias.cal', CAL == 'alta' ? 'media' : 'baja'); location.reload(); } } const el = $('met'); if (el && el.style.display == 'block') el.textContent = `etapa ${EST.fase} · calidad ${MET.calidad} · ${MET.fps} cuadros/s · ${MET.ms} ms · física ${MET.fisica} ms · ${(MET.triangulos / 1000).toFixed(0)} mil triángulos · ${MET.llamadas} llamadas · último gesto ${MET.gesto.toFixed(0)} ms · micrófono ${MET.micro} · nube: ${MET.nube}`; } }
+function mide(dtReal) { nF++; tAc += dtReal; if (tAc >= 1) { MET.fps = +(nF / tAc).toFixed(1); MET.ms = +(tAc / nF * 1000).toFixed(1); nF = 0; tAc = 0; MET.fisica = +window.fisMs.toFixed(1); MET.triangulos = renderer.info.render.triangles; MET.llamadas = renderer.info.render.calls; if (EST.fase == 'inicio' && !Q.has('cal') && CAL != 'baja' && ++MET.lentos0 > 1 && MET.fps < 18 && !Q.has('fija')) { if (++MET.lentos >= 3) { sessionStorage.setItem('resonancias.cal', CAL == 'alta' ? 'media' : 'baja'); location.reload(); } } const el = $('met'); if (el && el.style.display == 'block') el.textContent = `etapa ${EST.fase} · calidad ${MET.calidad} · ${MET.fps} cuadros/s · ${MET.ms} ms · física ${MET.fisica} ms · ${(MET.triangulos / 1000).toFixed(0)} mil triángulos · ${MET.llamadas} llamadas · último gesto ${MET.gesto.toFixed(0)} ms · micrófono ${MET.micro} · nube: ${MET.nube}`; } }
 // ---- etapas. Los tiempos son orientativos: casi todas avanzan por lo que hace la persona.
 // 'n' = narración (la voz se graba cuando el guion esté aprobado; por ahora es texto). 'i' = indicación funcional.
 const LIN = {
@@ -688,7 +688,7 @@ function ciclo(dtReal) { trabaja(); const dt = Math.min(.05, dtReal), te = T - E
   { const gr = !XR.on && ['voz', 'encuentro', 'cierre', 'fin'].includes(f) ? 1.5 : 1; MON += (gr - MON) * (1 - Math.exp(-dt * .25)); prota.scale.setScalar(XR.base * MON * (1 + .16 * crece)); if (!XR.on) vecina.scale.setScalar(1.35);
     if (nueva) { let v = Math.min(1, (T - nueva.t0) / 10); v = v * v * (3 - 2 * v); nueva.g.position.set((prota.position.x + vecina.position.x) / 2, 0, (prota.position.z + vecina.position.z) / 2 - 1.4); nueva.g.scale.setScalar(Math.max(.001, v * 1.15)); }
     const nk = L3(0, .30, 1, TT); HALOS.forEach((h, i) => { const sz = h.f[2] * 3.4; h.sp.position.set(h.f[0].x, sz * .45, h.f[0].z); h.sp.scale.set(sz * .95, sz * .95, 1); h.sp.material.opacity = nk * (h.o ? h.o.ob.vis : 1) * .40 * (.85 + .15 * Math.sin(T * .7 + i * 1.9)); }); }
-  pasoGesto(dt); pasoMano(dt); frame(dt); suena(VOZ.v, Math.max(0, ...OBRAS.map(o => o.k || 0))); mide(dtReal); }
+  pasoGesto(dt); pasoMano(dt); frame(dt); T += Math.max(0, Math.min(.5, dtReal) - dt); suena(VOZ.v, Math.max(0, ...OBRAS.map(o => o.k || 0))); mide(dtReal); }
 addEventListener('resize', () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); if (fuegos) fuegos.material.uniforms.uH.value = h; });
 cargaAnterior();
 // ---- obras anteriores a distintas distancias: las guardadas en este navegador; si faltan, obras de EJEMPLO (no son de personas)
