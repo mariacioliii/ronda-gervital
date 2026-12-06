@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La mesa · prototipo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07040a; color: #f3ece4; font-family: system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #panel { position: fixed; left: 32px; bottom: 32px; max-width: 460px; }
+  #panel h1 { font-weight: 400; font-size: 28px; margin: 0 0 8px; }
+  #panel p { font-size: 15px; line-height: 1.45; margin: 0 0 14px; opacity: .85; }
+  #panel label { display: block; font-size: 14px; opacity: .8; margin: 10px 0 4px; }
+  input, select { font: inherit; font-size: 16px; padding: 10px; background: #1a1220; color: #f3ece4; border: 1px solid #6d5a75; border-radius: 6px; width: 100%; box-sizing: border-box; }
+  button { font: inherit; font-size: 20px; padding: 14px 26px; border-radius: 6px; border: 1px solid #f3c11b; background: #f3c11b; color: #1a0f1f; cursor: pointer; margin: 16px 10px 0 0; }
+  button.sec { background: transparent; color: #f3ece4; border-color: #6d5a75; font-size: 15px; padding: 10px 16px; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>La mesa</h1>
+  <p>Para quien acompaña. La persona se sienta a una mesa despejada. Escribí su nombre, elegí la música y tocá «Empezar». Durante la sesión: P pausa, T termina con calma. Versión de prueba: en pantalla el mouse hace de mano; en el casco todavía no fue probada.</p>
+  <label for="nombre">Nombre (sin apellido, opcional)</label><input id="nombre" maxlength="14" autocomplete="off">
+  <label for="musica">Música</label><select id="musica"></select>
+  <p style="font-size:13px;margin:6px 0 0">Las canciones son de la lista de Gervital. Ponela a sonar desde el Spotify del centro: acá solo se elige para que la mesa pinte con sus colores y su pulso.</p>
+  <label for="minutos">Duración</label><select id="minutos"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="8">8 minutos</option></select>
+  <button id="entrar">Empezar</button><button id="borrar" class="sec">Borrar pinturas guardadas</button>
+</div>
+<script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+// ---------- constantes ----------
+const NOMBRES = ['wrist',
+  'thumb-metacarpal','thumb-phalanx-proximal','thumb-phalanx-distal','thumb-tip',
+  'index-finger-metacarpal','index-finger-phalanx-proximal','index-finger-phalanx-intermediate','index-finger-phalanx-distal','index-finger-tip',
+  'middle-finger-metacarpal','middle-finger-phalanx-proximal','middle-finger-phalanx-intermediate','middle-finger-phalanx-distal','middle-finger-tip',
+  'ring-finger-metacarpal','ring-finger-phalanx-proximal','ring-finger-phalanx-intermediate','ring-finger-phalanx-distal','ring-finger-tip',
+  'pinky-finger-metacarpal','pinky-finger-phalanx-proximal','pinky-finger-phalanx-intermediate','pinky-finger-phalanx-distal','pinky-finger-tip'];
+const NJ = 25;
+const HUESOS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[8,9],[0,10],[10,11],[11,12],[12,13],[13,14],
+  [0,15],[15,16],[16,17],[17,18],[18,19],[0,20],[20,21],[21,22],[22,23],[23,24],[5,10],[10,15],[15,20]];
+
+const CLAVE = 'mesa-gervital-v1', MAX_GUARDADAS = 4, PUNTAS = [4, 9, 14, 19, 24];
+const params = new URLSearchParams(location.search);
+const VEL = Number(params.get('vel')) || 1;
+const ANCHO = .9, FONDO = .6;                    // la parte de la mesa que se usa, en metros
+const _v = new THREE.Vector3();
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true; renderer.setClearColor(0x07040a, 1);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.05, 30);
+camera.position.set(0, 1.18, .18); camera.lookAt(0, .72, -.42);       // en pantalla: alguien sentado mirando su mesa
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+function texturaPunto() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.35, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+}
+const TEX = texturaPunto();
+
+// Un par de manos dibujado con puntos de luz y líneas finas
+class ManosDeLuz {
+  constructor(color, tam = 0.022, brasas = 0) {
+    this.pos = new Float32Array(NJ * 2 * 3);
+    this.vis = [false, false];
+    this.base = new THREE.Color(color);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.matP = new THREE.PointsMaterial({ map: TEX, color, size: tam, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    this.puntos = new THREE.Points(g, this.matP); this.puntos.frustumCulled = false;
+    this.lin = new Float32Array(HUESOS.length * 2 * 2 * 3);
+    const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.BufferAttribute(this.lin, 3));
+    this.matL = new THREE.LineBasicMaterial({ color, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.lineas = new THREE.LineSegments(gl, this.matL); this.lineas.frustumCulled = false;
+    this.grupo = new THREE.Group();
+    this.tam = tam; this.brillo = 0; this.opacidad = 1;
+    // la mano se ve como una nube densa de puntos repartida sobre huesos y palma (las articulaciones solo la guían)
+    const ND = this.nd = 760, T = ND * 2, gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * .82;
+    this.dp = new Float32Array(T * 3); this.dj = new Uint8Array(T * 3); this.dw = new Float32Array(T * 2); this.dof = new Float32Array(T * 3);
+    const ds = new Float32Array(T), df = new Float32Array(T), TRI = [[0, 6, 21], [0, 6, 21], [0, 6, 21], [0, 2, 6], [6, 11, 21], [6, 16, 21]];
+    for (let i = 0; i < T; i++) { const m = i < ND ? 0 : 1, o = m * NJ; let r;
+      if (Math.random() < .4) { const t = TRI[(Math.random() * TRI.length) | 0]; let u = Math.random(), v = Math.random(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+        this.dj.set([o + t[0], o + t[1], o + t[2]], i * 3); this.dw.set([u, v], i * 2); r = .006; }
+      else { const h = HUESOS[(Math.random() * HUESOS.length) | 0]; this.dj.set([o + h[0], o + h[1], o + h[0]], i * 3); this.dw.set([Math.random(), 0], i * 2); r = h[0] === 0 ? .008 : .0062; }
+      this.dof.set([gs() * r, gs() * r, gs() * r], i * 3); ds[i] = tam * (.13 + Math.random() * .2); df[i] = .3 + Math.random() * .5;
+      if (Math.random() < .04) { ds[i] *= 1.9; df[i] = 1; } }
+    const gd = new THREE.BufferGeometry(); gd.setAttribute('position', new THREE.BufferAttribute(this.dp, 3)); gd.setAttribute('size', new THREE.BufferAttribute(ds, 1)); gd.setAttribute('f', new THREE.BufferAttribute(df, 1));
+    this.matD = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { col: { value: new THREE.Color(color) }, op: { value: 1 }, alto: { value: 800 }, k: { value: 1 } },
+      vertexShader: `attribute float size; attribute float f; varying float vf; uniform float alto; uniform float k;
+        void main(){ vf=f; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=max(1.5, size*k*projectionMatrix[1][1]*alto*.5/(-mv.z)); }`,
+      fragmentShader: `varying float vf; uniform vec3 col; uniform float op; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=exp(-d*d*4.5)-.011; if(a<0.) discard; a*=vf*op; gl_FragColor=vec4(col*a,a); }` });
+    this.densa = new THREE.Points(gd, this.matD); this.densa.frustumCulled = false;
+    const vp = new THREE.Vector4(); this.densa.onBeforeRender = r => { r.getCurrentViewport(vp); this.matD.uniforms.alto.value = vp.w; };
+    this.grupo.add(this.densa);
+    if (brasas) {
+      const N = this.nb = brasas; this.bp = new Float32Array(N * 3).fill(-99); this.bc = new Float32Array(N * 3); this.bv = new Float32Array(N * 4); this.bi = 0; this.bacum = 0;
+      const gb = new THREE.BufferGeometry(); gb.setAttribute('position', new THREE.BufferAttribute(this.bp, 3)); gb.setAttribute('color', new THREE.BufferAttribute(this.bc, 3));
+      this.brasas = new THREE.Points(gb, new THREE.PointsMaterial({ map: TEX, size: tam * .55, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.brasas.frustumCulled = false; this.grupo.add(this.brasas);
+    }
+  }
+  brasear(dt) {
+    if (!this.brasas) return;
+    const N = this.nb, col = this.matP.color;
+    // nacen pocas cuando la mano está sola y más cuando se enciende; siempre suben despacio
+    this.bacum += dt * (14 + this.brillo * 70) * this.opacidad;
+    while (this.bacum >= 1) { this.bacum -= 1;
+      const m = Math.random() < .5 ? 0 : 1; if (!this.vis[m]) continue;
+      const j = (m * NJ + Math.floor(Math.random() * NJ)) * 3, k = this.bi = (this.bi + 1) % N;
+      this.bp[k * 3] = this.pos[j]; this.bp[k * 3 + 1] = this.pos[j + 1]; this.bp[k * 3 + 2] = this.pos[j + 2];
+      this.bv[k * 4] = (Math.random() - .5) * .012; this.bv[k * 4 + 1] = .025 + Math.random() * .035; this.bv[k * 4 + 2] = (Math.random() - .5) * .012; this.bv[k * 4 + 3] = 1;
+    }
+    for (let k = 0; k < N; k++) { const v = this.bv[k * 4 + 3]; if (v <= 0) continue;
+      const nv = this.bv[k * 4 + 3] = Math.max(0, v - dt / 2.4);
+      this.bp[k * 3] += this.bv[k * 4] * dt; this.bp[k * 3 + 1] += this.bv[k * 4 + 1] * dt; this.bp[k * 3 + 2] += this.bv[k * 4 + 2] * dt;
+      const a = nv * nv * .8 * this.opacidad; this.bc[k * 3] = col.r * a; this.bc[k * 3 + 1] = col.g * a * .8; this.bc[k * 3 + 2] = col.b * a * .6;
+      if (nv === 0) this.bp[k * 3 + 1] = -99;
+    }
+    this.brasas.geometry.attributes.position.needsUpdate = true; this.brasas.geometry.attributes.color.needsUpdate = true;
+  }
+  poner(m, j, v) { const i = (m * NJ + j) * 3; this.pos[i] = v.x; this.pos[i + 1] = v.y; this.pos[i + 2] = v.z; }
+  leer(m, j, out) { const i = (m * NJ + j) * 3; return out.set(this.pos[i], this.pos[i + 1], this.pos[i + 2]); }
+  palma(m, out) { const a = (m * NJ) * 3, b = (m * NJ + 11) * 3; return out.set((this.pos[a] + this.pos[b]) / 2, (this.pos[a + 1] + this.pos[b + 1]) / 2, (this.pos[a + 2] + this.pos[b + 2]) / 2); }
+  actualizar(dt) {
+    // las manos que no se ven se mandan lejos para no dibujarlas
+    for (let m = 0; m < 2; m++) if (!this.vis[m]) for (let j = 0; j < NJ; j++) { const i = (m * NJ + j) * 3; this.pos[i + 1] = -99; }
+    let k = 0;
+    for (let m = 0; m < 2; m++) for (const [a, b] of HUESOS) for (const j of [a, b]) { const i = (m * NJ + j) * 3; this.lin[k++] = this.pos[i]; this.lin[k++] = this.pos[i + 1]; this.lin[k++] = this.pos[i + 2]; }
+    this.puntos.geometry.attributes.position.needsUpdate = true; this.lineas.geometry.attributes.position.needsUpdate = true;
+    this.brillo = Math.max(0, this.brillo - dt * 0.6);     // el encendido se apaga despacio, sin destellos
+    const b = this.brillo;
+    this.matP.size = this.tam * (1 + b * 1.4);
+    this.matP.color.copy(this.base).lerp(new THREE.Color(0xfff2c4), b * .8);
+    this.matP.opacity = this.opacidad; this.matL.opacity = (.35 + b * .5) * this.opacidad;
+    this.matL.color.copy(this.matP.color);
+    const P = this.pos, D = this.dp, J = this.dj, W = this.dw, O = this.dof;
+    for (let i = 0, T = this.nd * 2; i < T; i++) { const a = J[i * 3] * 3, b2 = J[i * 3 + 1] * 3, c = J[i * 3 + 2] * 3, u = W[i * 2], v = W[i * 2 + 1], w = 1 - u - v;
+      D[i * 3] = P[a] * w + P[b2] * u + P[c] * v + O[i * 3]; D[i * 3 + 1] = P[a + 1] * w + P[b2 + 1] * u + P[c + 1] * v + O[i * 3 + 1]; D[i * 3 + 2] = P[a + 2] * w + P[b2 + 2] * u + P[c + 2] * v + O[i * 3 + 2]; }
+    this.densa.geometry.attributes.position.needsUpdate = true;
+    this.matD.uniforms.col.value.copy(this.matP.color); this.matD.uniforms.op.value = this.opacidad * (1 + b * .6); this.matD.uniforms.k.value = 1 + b * .5;
+    this.brasear(dt);
+  }
+}
+
+
+const mias = new ManosDeLuz(0xffd9a0, 0.02, 300); scene.add(mias.grupo);
+function manoSintetica(m, centro, apertura, giro, destino) {
+  const lado = m === 0 ? -1 : 1;                       // 0 izquierda, 1 derecha
+  const v = new THREE.Vector3();
+  destino.poner(m, 0, centro);
+  const dedos = [[-0.9, 0.035, 3], [-0.32, 0.085, 4], [0, 0.092, 4], [0.28, 0.086, 4], [0.58, 0.075, 4]];
+  let j = 1;
+  dedos.forEach(([ang, base, n], d) => {
+    const a = ang * lado * (0.55 + apertura * 0.6) + giro;
+    for (let s = 0; s < (d === 0 ? 4 : 5); s++) {
+      const largo = d === 0 ? base + s * 0.028 : (s === 0 ? base * .55 : base + (s - 1) * 0.026 * (0.35 + apertura * .65) + (s > 0 ? 0.02 : 0));
+      v.set(centro.x + Math.sin(a) * largo, centro.y + Math.cos(a) * largo, centro.z - (1 - apertura) * 0.012 * s);
+      destino.poner(m, j++, v);
+    }
+  });
+  destino.vis[m] = true;
+}
+
+
+// ---------- la mesa: todo pasa sobre ella. En el casco es la mesa real, vista por las cámaras; acá se dibuja ----------
+const mesa = new THREE.Group(); mesa.position.set(0, .72, -.42); scene.add(mesa);       // el centro de la zona de pintura
+const borde = (() => { const p = []; const L = (a, b) => { for (let i = 0; i <= 160; i++) { const k = i / 160; p.push(a[0] + (b[0] - a[0]) * k, 0, a[1] + (b[1] - a[1]) * k); } };
+  const x = ANCHO / 2 + .06, z = FONDO / 2 + .16; L([-x, -z], [x, -z]); L([x, -z], [x, z - .1]); L([x, z - .1], [-x, z - .1]); L([-x, z - .1], [-x, -z]);
+  for (let i = 0; i < 2600; i++) p.push((Math.random() - .5) * 2 * x, -.002, -z + Math.random() * (2 * z - .1));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  const o = new THREE.Points(g, new THREE.PointsMaterial({ map: TEX, color: 0x8a78aa, size: .007, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending })); mesa.add(o); return o; })();
+
+// cartel apoyado al fondo de la mesa, como una tarjeta
+const cartel = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 200; const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(.7, .137), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); m.position.set(0, .2, -FONDO / 2 - .2); m.rotation.x = -.35; mesa.add(m);
+  let actual = null; return { malla: m, decir(t) { if (t === actual) return; actual = t; const x = c.getContext('2d'); x.clearRect(0, 0, 1024, 200); x.font = '50px system-ui, sans-serif'; x.fillStyle = '#f3ece4'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const l = t.split('\n'); l.forEach((s, i) => x.fillText(s, 512, 100 + (i - (l.length - 1) / 2) * 64)); tex.needsUpdate = true; } }; })();
+
+// ---------- pintura sobre la mesa: plana, como pintar con los dedos ----------
+const PALETAS = { tango: [[.75, .12, .22], [1, .4, .2], [1, .8, .4]], bolero: [[.95, .4, .6], [1, .5, .4], [1, .8, .65]], deaca: [[.3, .8, .55], [.4, .7, 1], [.95, .95, 1]], moverse: [[1, .5, .1], [1, .85, .2], [.95, .3, .7]], tranquilas: [[.3, .45, 1], [.65, .5, 1], [.95, .9, 1]], milonga: [[.6, .38, .95], [1, .42, .4], [1, .78, .35]], vals: [[.35, .55, 1], [.7, .55, 1], [1, .9, .8]], calma: [[.3, .85, .6], [.55, .8, .5], [1, .8, .4]], nada: [[.6, .38, .95], [1, .42, .4], [1, .78, .35]] };
+function colorDe(pal, k, out) { k = (k % 1 + 1) % 1; const t = k * 2, a = pal[t < 1 ? 0 : 1], b = pal[t < 1 ? 1 : 2], u = t < 1 ? t : t - 1; for (let i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * u; return out; }
+class Pintura {
+  constructor(N, tam) { this.N = N; this.p = new Float32Array(N * 3).fill(-99); this.c = new Float32Array(N * 3); this.k = new Float32Array(N); this.n = 0; this.ult = {}; this.col = [0, 0, 0]; this.pal = PALETAS.milonga;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.c, 3));
+    this.mat = new THREE.PointsMaterial({ map: TEX, size: tam, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); this.tam = tam;
+    this.puntos = new THREE.Points(g, this.mat); this.puntos.frustumCulled = false; this.grupo = new THREE.Group(); this.grupo.add(this.puntos); }
+  uno(x, z, k) { if (this.n >= this.N) return; const i = this.n * 3, c = colorDe(this.pal, k, this.col), f = .16 + Math.random() * .2; this.k[this.n++] = k;
+    this.p[i] = x; this.p[i + 1] = .003; this.p[i + 2] = z; this.c[i] = c[0] * f; this.c[i + 1] = c[1] * f; this.c[i + 2] = c[2] * f; this.sucio = true; }
+  trazo(clave, x, z, k, ancho = .008) { const l = this.ult[clave], J = () => (Math.random() + Math.random() - 1) * ancho;
+    if (l) { const d = Math.hypot(x - l[0], z - l[1]); if (d < .002) return 0; if (d < .2) { const n = Math.min(16, Math.ceil(d / .004)); for (let s = 1; s <= n; s++) { const u = s / n; this.uno(l[0] + (x - l[0]) * u + J(), l[1] + (z - l[1]) * u + J(), k); } } l[0] = x; l[1] = z; return d; }
+    this.ult[clave] = [x, z]; this.uno(x, z, k); return 0; }
+  cortar(clave) { delete this.ult[clave]; }
+  datos(max = 1600) { const paso = Math.max(1, Math.ceil(this.n / max)), d = []; for (let i = 0; i < this.n; i += paso) d.push(Math.round(this.p[i * 3] * 1000), Math.round(this.p[i * 3 + 2] * 1000), Math.round(this.k[i] * 100)); return d; }
+  cargar(d, pal) { this.pal = PALETAS[pal] || PALETAS.milonga; for (let i = 0; i < d.length; i += 3) for (let r = 0; r < 2; r++) this.uno(d[i] / 1000 + (Math.random() - .5) * .008, d[i + 1] / 1000 + (Math.random() - .5) * .008, d[i + 2] / 100); }
+  limpiar() { this.p.fill(-99); this.n = 0; this.ult = {}; this.sucio = true; }
+  mover() { if (this.sucio) { this.puntos.geometry.attributes.position.needsUpdate = true; this.puntos.geometry.attributes.color.needsUpdate = true; this.sucio = false; } }
+}
+const pintura = new Pintura(40000, .011); mesa.add(pintura.grupo);
+function firma(t, ancho = .2) { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.font = '70px system-ui, sans-serif'; x.fillStyle = '#f3ece4'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 256, 64);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, ancho / 4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; }
+
+// las pinturas de quienes se sentaron antes: chicas, en fila al fondo de la mesa, cada una con su nombre
+const leer = () => { try { return JSON.parse(localStorage.getItem(CLAVE)) || []; } catch { return []; } };
+const guardar = l => { while (l.length > MAX_GUARDADAS) l.shift(); for (;;) { try { localStorage.setItem(CLAVE, JSON.stringify(l)); return; } catch { if (!l.length) return; l.shift(); } } };
+let guardadas = leer(); const fila = new THREE.Group(); mesa.add(fila); const ESC = .22, INCL = 1.05, ALZA = FONDO * ESC / 2 * Math.sin(1.05) + .012;      // apoyadas contra el fondo, como cuadritos
+const lugar = i => new THREE.Vector3(-ANCHO / 2 + .09 + i * (ANCHO - .18) / (MAX_GUARDADAS - 1), 0, -FONDO / 2 - .1);
+function armarFila() { fila.clear(); guardadas.forEach((g, i) => { const p = new Pintura(6000, .005); p.cargar(g.d, g.m); p.mover(); p.grupo.scale.setScalar(ESC); p.grupo.position.copy(lugar(i)); p.grupo.position.y = ALZA; p.grupo.rotation.x = INCL; fila.add(p.grupo);
+    if (g.n) { const f = firma(g.n, .15); f.position.copy(lugar(i)); f.position.z += .035; f.position.y = .002; fila.add(f); } }); }
+
+// ---------- sonido ----------
+let audio = null, salida = null, vol = 1;
+function mezcla() { if (!salida) { salida = audio.createGain(); salida.connect(audio.destination);
+    if (params.has('graba')) { const d = audio.createMediaStreamDestination(); salida.connect(d); const r = new MediaRecorder(d.stream), ch = []; r.ondataavailable = e => ch.push(e.data); r.start(); window.__audioFin = () => new Promise(ok => { r.onstop = async () => { const b = new Uint8Array(await new Blob(ch).arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); ok(btoa(t)); }; r.stop(); }); } } return salida; }
+const cuerdas = {};
+function cuerda(f, v = .4) { if (!audio) return; let buf = cuerdas[f];
+  if (!buf) { const sr = audio.sampleRate, n = Math.floor(sr * 2.6), N = Math.round(sr / f), d = new Float32Array(N); buf = cuerdas[f] = audio.createBuffer(1, n, sr); const o = buf.getChannelData(0);
+    for (let i = 0; i < N; i++) d[i] = Math.random() * 2 - 1; for (let k = 0; k < 3; k++) for (let i = 1; i < N; i++) d[i] = (d[i] + d[i - 1]) / 2;
+    for (let i = 0; i < n; i++) { const j = i % N; o[i] = d[j]; d[j] = (d[j] + d[(j + 1) % N]) * .4985; } }
+  const src = audio.createBufferSource(), g = audio.createGain(), lp = audio.createBiquadFilter(); src.buffer = buf; lp.type = 'lowpass'; lp.frequency.value = 2400; g.gain.value = v; src.connect(lp).connect(g).connect(mezcla()); src.start(); }
+// Música de prueba hecha por código, para ver cómo se comporta la experiencia con música. El repertorio real lo elige Gervital y va como archivos de audio.
+const AC = { Am: [110, 164.81, 220, 261.63, 329.63], Dm: [146.83, 220, 293.66, 349.23, 440], E: [82.41, 164.81, 207.65, 246.94, 329.63], C: [130.81, 196, 261.63, 329.63, 392], G: [98, 196, 246.94, 293.66, 392], F: [87.31, 174.61, 220, 261.63, 349.23] };
+const MUSICAS = { milonga: { bpm: 84, pasos: 8, acordes: ['Am', 'Am', 'Dm', 'E'], bajo: { 0: 0, 3: 1, 6: 0 }, alto: { 2: 2, 4: 3, 5: 4, 7: 3 } },
+  vals: { bpm: 96, pasos: 6, acordes: ['C', 'Am', 'F', 'G'], bajo: { 0: 0 }, alto: { 2: 2, 3: 3, 4: 2, 5: 4 } },
+  calma: { bpm: 56, pasos: 8, acordes: ['Am', 'F', 'C', 'G'], bajo: { 0: 0 }, alto: { 1: 1, 2: 2, 3: 3, 4: 4, 6: 3 } } };
+// Repertorio tomado de la lista «Gervital» de Spotify (la que ya suena en el centro), agrupado por clima. El pulso de cada clima es aproximado.
+const REPERTORIO = [['Tango', 'tango', 66, ['Por una cabeza', 'El día que me quieras', 'Caminito', 'Cambalache', 'Se dice de mí']],
+  ['Boleros', 'bolero', 58, ['Bésame mucho', 'Piel canela', 'Quizás, quizás, quizás', 'Toda una vida', 'Somos novios', 'Vereda tropical']],
+  ['De acá', 'deaca', 60, ['Zamba por vos', 'A don José', 'Puerto Montt']],
+  ['Para moverse', 'moverse', 100, ['Bamboléo', 'Volare', 'La felicidad', 'Cielito lindo', 'Resistiré']],
+  ['Tranquilas', 'tranquilas', 46, ['What a wonderful world', 'My way', 'Mediterráneo', 'Concierto para piano n.º 21 de Mozart']]];
+{ const sel = document.getElementById('musica'); let h = '';
+  for (const [nom, pal, bpm, l] of REPERTORIO) h += `<optgroup label="${nom}">` + l.map(c => `<option value="${pal}|${bpm}">${c}</option>`).join('') + '</optgroup>';
+  sel.innerHTML = h + '<optgroup label="Sin Spotify"><option value="milonga">Milonga lenta (música de prueba)</option><option value="vals">Vals (música de prueba)</option><option value="calma">Calma (música de prueba)</option><option value="nada">En silencio</option></optgroup>'; }
+let paleta = 'milonga';
+let musica = null, tMus = 0, pasoMus = -1, pulso = 0, acorde = AC.Am;
+function sonar(dt) { if (!musica) return; tMus += dt; if (musica.silencio) { const b = Math.floor(tMus * musica.bpm / 60); if (b !== pasoMus) { pasoMus = b; pulso = 1; } return; }   // con una canción del centro, acá solo corre el pulso
+  const dur = 60 / musica.bpm / 2, p = Math.floor(tMus / dur); if (p === pasoMus) return; pasoMus = p;
+  const i = p % musica.pasos; acorde = AC[musica.acordes[Math.floor(p / musica.pasos) % musica.acordes.length]];
+  if (i in musica.bajo) { cuerda(acorde[musica.bajo[i]], .5); pulso = 1; } if (i in musica.alto) cuerda(acorde[musica.alto[i]], .22); }
+
+// ---------- manos ----------
+const manosXR = [renderer.xr.getHand(0), renderer.xr.getHand(1)]; manosXR.forEach(h => scene.add(h)); const lado = [null, null];
+manosXR.forEach((h, i) => h.addEventListener('connected', e => { lado[i] = e.data.handedness; }));
+const raton = new THREE.Vector2(0, -2); addEventListener('pointermove', e => raton.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
+const rayo = new THREE.Raycaster(), plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), golpe = new THREE.Vector3();
+let enXR = false;
+function leerManos(t) { mias.vis[0] = mias.vis[1] = false;
+  if (enXR) { manosXR.forEach((h, i) => { const w = h.joints && h.joints['wrist']; if (!w || !w.visible) return; const m = lado[i] === 'left' ? 0 : 1; NOMBRES.forEach((nom, j) => { const jt = h.joints[nom]; if (jt) mias.poner(m, j, jt.getWorldPosition(_v)); }); mias.vis[m] = true; }); }
+  else if (raton.y > -1.5) { plano.constant = -(mesa.position.y + .012); rayo.setFromCamera(raton, camera); if (!rayo.ray.intersectPlane(plano, golpe)) return;       // el mouse lleva una mano apoyada sobre la mesa
+    const c = golpe.clone(); c.z += .07; manoSintetica(1, c, .8 + .2 * Math.sin(t * 1.1), 0, mias);
+    for (let j = 0; j < NJ; j++) { mias.leer(1, j, _v); const dy = _v.y - c.y; _v.set(_v.x, c.y, c.z - dy); mias.poner(1, j, _v); } } }
+
+// ---------- la sesión ----------
+// Tres momentos y nada más: apoyar las manos, pintar con música, y la pintura que se queda en la mesa con las de los demás.
+let atenua = 1, fase = 'espera', tFase = 0, pausa = false, luz = 1, nombre = '', durPintar = 300, tPinta = 0, quieta = 0, mov = 0, vuelo = null;
+const soloNombre = t => (t || '').trim().split(/\s+/)[0].slice(0, 14);
+function empezar() { nombre = soloNombre(document.getElementById('nombre').value); const m = document.getElementById('musica').value, [pal, bpm] = m.split('|'); paleta = pal; musica = bpm ? { silencio: true, bpm: Number(bpm) } : MUSICAS[m] || null; pintura.pal = PALETAS[pal]; durPintar = Number(document.getElementById('minutos').value) * 60;
+  guardadas = leer(); armarFila(); pintura.limpiar(); pintura.grupo.position.set(0, 0, 0); pintura.grupo.scale.setScalar(1); pintura.grupo.rotation.x = 0; atenua = 1; pintura.mat.size = pintura.tam; vuelo = null; if (miFirma) { mesa.remove(miFirma); miFirma = null; }
+  fase = 'apoyar'; tFase = 0; luz = 1; pausa = false; tMus = 0; pasoMus = -1; quieta = 0; tPinta = 0;
+  cartel.decir((nombre ? nombre + ', a' : 'A') + 'poyá las manos\nsobre la mesa.'); }
+let miFirma = null; const local = new THREE.Vector3();
+function paso(dt, t) {
+  leerManos(t);
+  if (pausa) { mias.actualizar(dt); return; }
+  tFase += dt * (fase === 'pintar' ? VEL : 1); pulso = Math.max(0, pulso - dt * 3);
+  // dónde están las manos respecto de la mesa
+  let apoyadas = 0; mov = 0;
+  for (let m = 0; m < 2; m++) if (mias.vis[m]) for (const j of PUNTAS) { local.copy(mias.leer(m, j, _v)); mesa.worldToLocal(local); const cl = m * 100 + j;
+      const sobre = local.y < .045 && Math.abs(local.x) < ANCHO / 2 + .05 && Math.abs(local.z) < FONDO / 2 + .05;
+      if (sobre) apoyadas++;
+      if (fase === 'pintar' && sobre) mov += pintura.trazo(cl, local.x, local.z, tPinta / 40 + j * .012, j === 4 ? .011 : .007); else pintura.cortar(cl); }
+  if (fase === 'apoyar') {
+    if (enXR && apoyadas >= 3) { /* en el casco la altura de la mesa se toma de donde la persona apoya las manos */ }
+    quieta = apoyadas >= 3 ? quieta + dt : 0; mias.brillo = Math.max(mias.brillo, Math.min(1, quieta / 2));
+    if (quieta > 2.5 || tFase > 40) { fase = 'pintar'; tFase = 0; cartel.decir(guardadas.length ? 'Al fondo están las pinturas de quienes\nse sentaron antes. Ahora pintá la tuya.' : 'Movelas despacio.\nLa mesa se pinta con tus manos.'); cuerda(220, .4); }
+  } else if (fase === 'pintar') {
+    tPinta += dt; sonar(dt); vol = Math.min(1, tFase / 3) * Math.min(1, (durPintar - tFase) / 6 + .0);
+    if (musica && !musica.silencio && mov > .004 && Math.random() < .06) cuerda(acorde[2 + Math.floor(Math.random() * 3)] * 2, .16);       // su movimiento se suma a la música
+    pintura.mat.size = pintura.tam * (1 + pulso * .25);                                                       // la pintura late con el pulso
+    if (tFase > 14 && tFase < durPintar - 20) cartel.decir('');
+    if (tFase > durPintar) { fase = 'quedar'; tFase = 0; pintura.mat.size = pintura.tam;
+      if (pintura.n > 300) { guardadas.push({ f: new Date().toISOString().slice(0, 10), m: paleta, d: pintura.datos(), ...(nombre ? { n: nombre } : {}) }); guardar(guardadas); guardadas = leer();
+        vuelo = lugar(guardadas.length - 1); cartel.decir((nombre ? nombre + ', t' : 'T') + 'u pintura queda en la mesa\nde Gervital, con las de todos.'); if (nombre) { miFirma = firma(nombre, .2); miFirma.position.set(0, .004, FONDO / 2 + .02); mesa.add(miFirma); } }
+      else cartel.decir('Gracias por sentarte a la mesa.'); cuerda(110, .5); cuerda(164.81, .4); cuerda(220, .3); }
+  } else if (fase === 'quedar') {
+    if (vuelo) { const k = THREE.MathUtils.clamp((tFase - 5) / 7, 0, 1), e = k * k * (3 - 2 * k); pintura.grupo.position.lerpVectors(_v.set(0, 0, 0), vuelo, e); pintura.grupo.position.y = ALZA * e; pintura.grupo.rotation.x = INCL * e; pintura.grupo.scale.setScalar(1 + (ESC - 1) * e); pintura.mat.size = pintura.tam * (1 - e * .55); atenua = 1 - e * .7;
+      if (miFirma) { miFirma.position.set(vuelo.x * e, .004, (FONDO / 2 + .02) * (1 - e) + (vuelo.z + .035) * e); miFirma.scale.setScalar(1 + (.55 - 1) * e); } }
+    if (tFase > 18) { fase = 'volver'; tFase = 0; cartel.decir('Gracias por venir.\nHasta la próxima.'); }
+  } else if (fase === 'volver') { luz = Math.max(0, 1 - tFase / 8); if (tFase > 10) { fase = 'fin'; if (!enXR) document.getElementById('panel').style.display = ''; else renderer.xr.getSession()?.end(); } }
+  if (salida) salida.gain.value = (fase === 'pintar' ? vol : 1) * luz * (fase === 'fin' ? 0 : 1);
+  mias.opacidad = luz * (enXR ? .6 : 1); borde.material.opacity = (enXR ? .18 : .8) * luz; cartel.malla.material.opacity = luz; pintura.mat.opacity = luz * atenua; fila.children.forEach(o => { const m = o.material || o.children[0]?.material; if (m) m.opacity = luz; });
+  pintura.mover(); mias.actualizar(dt);
+}
+addEventListener('keydown', e => { if (e.key === 'p' || e.key === 'P') pausa = !pausa; if ((e.key === 't' || e.key === 'T') && fase === 'pintar') tFase = durPintar; });
+
+document.getElementById('borrar').onclick = () => { localStorage.removeItem(CLAVE); guardadas = []; armarFila(); };
+document.getElementById('entrar').onclick = async () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)(); await audio.resume();
+  document.getElementById('panel').style.display = 'none';
+  if (navigator.xr && !params.has('sincasco') && await navigator.xr.isSessionSupported('immersive-ar').catch(() => false)) {
+    // En el casco se usa la visión de las cámaras: la persona ve la sala, su mesa y sus manos de verdad, y la luz aparece encima.
+    const s = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
+    renderer.setClearColor(0x000000, 0); await renderer.xr.setSession(s); enXR = true; ajustarMesa = true;
+    s.addEventListener('end', () => { enXR = false; renderer.setClearColor(0x07040a, 1); document.getElementById('panel').style.display = ''; });
+  }
+  empezar();
+};
+// En el casco, la mesa virtual se coloca donde la persona apoya las manos: no hay que medir ni configurar nada.
+let ajustarMesa = false; const cab = new THREE.Vector3(), dir = new THREE.Vector3();
+function colocarMesa() { if (!ajustarMesa || fase !== 'apoyar') return; let n = 0, y = 0; const c = new THREE.Vector3();
+  for (let m = 0; m < 2; m++) if (mias.vis[m]) { mias.palma(m, _v); c.add(_v); y += _v.y; n++; } if (!n) return;
+  c.multiplyScalar(1 / n); const cam = renderer.xr.getCamera(); cam.getWorldPosition(cab); dir.set(c.x - cab.x, 0, c.z - cab.z); if (dir.lengthSq() < .01) return; dir.normalize();
+  mesa.position.lerp(_v.set(cab.x + dir.x * .42, y / n - .02, cab.z + dir.z * .42), .08); mesa.rotation.y = Math.atan2(-dir.x, -dir.z); }
+
+const reloj = new THREE.Clock();
+renderer.setAnimationLoop(() => { const dt = Math.min(.05, reloj.getDelta()), t = reloj.elapsedTime; if (fase !== 'espera' && fase !== 'fin') { colocarMesa(); paso(dt, t); } renderer.render(scene, camera); });
+window.__mesa = { get fase() { return fase; }, get n() { return pintura.n; }, get guardadas() { return guardadas.length; }, get apoyadas() { return quieta; }, get audio() { return [audio && audio.state, Object.keys(cuerdas).length]; } };
+</script>
+</body>
+</html>
