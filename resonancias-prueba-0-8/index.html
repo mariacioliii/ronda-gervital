@@ -23,6 +23,7 @@ body[data-etapa=crear] .crear,body[data-etapa=voz] .voz{opacity:1;pointer-events
 .mat[data-m=fluido] i{background:conic-gradient(from 210deg,#ffd0b0,#f5a8e0,#9fd0ff,#b9ffe6,#fff3c8,#ffd0b0);box-shadow:inset 0 0 18px rgba(255,255,255,.85)}
 .mat[data-m=fibroso] i{background:repeating-linear-gradient(72deg,rgba(255,255,255,.55) 0 1.5px,transparent 1.5px 5px),linear-gradient(160deg,#ffb060,#59d6c8 55%,#7a86f2)}
 .mat[data-m=brasas] i{background:radial-gradient(circle at 34% 62%,#fff 0 3%,transparent 5%),radial-gradient(circle at 62% 40%,#fff 0 2.5%,transparent 5%),radial-gradient(circle at 50% 22%,#ffe9c0 0 2%,transparent 4%),radial-gradient(circle at 70% 70%,#ffe9c0 0 2%,transparent 4%),radial-gradient(circle at 28% 34%,#fff 0 2%,transparent 4%),radial-gradient(circle at 50% 60%,#ffb060,#a8402a 55%,#2a1430)}
+.mat[data-m=brote] i{background:radial-gradient(circle at 50% 14%,#fff4d6 0 5%,transparent 7%),radial-gradient(circle at 22% 34%,#fff4d6 0 4%,transparent 6%),radial-gradient(circle at 80% 40%,#fff4d6 0 4%,transparent 6%),linear-gradient(90deg,transparent 46%,#59d6c8 46% 54%,transparent 54%),linear-gradient(55deg,transparent 47%,#59d6c8 47% 52%,transparent 52%),linear-gradient(-50deg,transparent 47%,#59d6c8 47% 52%,transparent 52%),radial-gradient(circle,#24364a,#141a30)}
 .mat[data-m=poroso] i{background:radial-gradient(circle at 30% 30%,#3a2412 0 9%,transparent 10%),radial-gradient(circle at 68% 38%,#3a2412 0 12%,transparent 13%),radial-gradient(circle at 44% 70%,#3a2412 0 11%,transparent 12%),radial-gradient(circle at 76% 74%,#3a2412 0 7%,transparent 8%),radial-gradient(circle at 18% 62%,#3a2412 0 6%,transparent 7%),radial-gradient(circle,#ffe2a8,#f0a850)}
 #bcol{min-height:52px;padding:0 14px;font-size:12.5px;letter-spacing:.1em;display:flex;align-items:center;gap:8px;line-height:1.15;text-align:left}
 #bcol b{display:block;width:26px;height:26px;border-radius:50%;flex:none;border:2px solid #fff}
@@ -40,7 +41,7 @@ body[data-etapa=inicio] #salir{display:none}
 #nom input{font:inherit;font-size:22px;min-height:60px;padding:0 22px;border-radius:999px;border:1.5px solid #fff;background:var(--velo);color:#fff;width:min(70vw,340px)}
 #dev{position:fixed;right:10px;top:10px;display:none;gap:6px}body.dev #dev{display:flex}#dev button{min-height:40px;font-size:12px;padding:0 12px;letter-spacing:.04em}
 #met{position:fixed;top:58px;left:150px;right:10px;font:12px ui-monospace,monospace;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:8px;display:none}
-.mat i{width:60px;height:60px}#pal{gap:10px}
+.mat i{width:52px;height:52px}#pal{gap:7px;padding:12px 10px}
 @media (max-height:700px){.mat i{width:46px;height:46px}#pal{gap:8px;padding:10px 8px}button{min-height:50px}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
 canvas{cursor:none}</style>
@@ -56,6 +57,7 @@ canvas{cursor:none}</style>
  <button class="mat" data-m="fibroso" aria-pressed="false"><i></i>Fibroso</button>
  <button class="mat" data-m="poroso" aria-pressed="false"><i></i>Poroso</button>
  <button class="mat" data-m="brasas" aria-pressed="false"><i></i>Brasas</button>
+ <button class="mat" data-m="brote" aria-pressed="false"><i></i>Brote</button>
  <button id="bcol" aria-expanded="false"><b id="bcolm" style="background:#ffb060"></b><span>Cambiar<br>color</span></button>
  <div id="cols" role="group" aria-label="Colores">
   <button class="color" data-c="ambar" aria-label="Ámbar" aria-pressed="true" style="background:#ffb060"></button><button class="color" data-c="coral" aria-label="Coral" aria-pressed="false" style="background:#ff8a7a"></button><button class="color" data-c="agua" aria-label="Verde agua" aria-pressed="false" style="background:#59d6c8"></button><button class="color" data-c="indigo" aria-label="Índigo" aria-pressed="false" style="background:#7a86f2"></button><button class="color" data-c="perla" aria-label="Perla" aria-pressed="false" style="background:#f2ecff"></button></div>
@@ -72,7 +74,7 @@ canvas{cursor:none}</style>
  <div class="fila" id="nom3" style="display:none"><button id="otra" style="min-height:44px;font-size:12px;opacity:.7">Nueva persona</button></div>
 </div>
 <script>if (new URLSearchParams(location.search).has("emu")) document.write('<script src="iwer.min.js"><\/script><script>window.xrd = new IWER.XRDevice(IWER.metaQuest3); xrd.installRuntime({ forceInstall: true }); xrd.primaryInputMode = "hand";<\/script>');</script>
-<script type="module" src="main.js?v=81"></script>
+<script type="module" src="main.js?v=83"></script>
 <script type="module">
 const espera = () => window.app ? ui() : setTimeout(espera, 100); espera();
 function ui(){ const $ = s => [...document.querySelectorAll(s)], id = i => document.getElementById(i), marca = (l, b) => l.forEach(x => x.setAttribute('aria-pressed', x == b)), met = id('met'), q = new URLSearchParams(location.search);
