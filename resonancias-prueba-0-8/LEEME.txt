@@ -1,0 +1,11 @@
+Resonancias 0.8 (prueba, 6/12). Cambios sobre la 0.7:
+- Comienzo de noche estrellada, solo mar y cielo; los fuegos aparecen con el relato y al tocar el agua.
+- Cielo en tres momentos: noche, atardecer con nubes (creación y encuentro), regreso a la noche.
+- Sin «Dibujar por mí» ni aliento: un solo CONTINUAR.
+- Cada trazo nace chico y crece; el tamaño sale del largo del gesto. Fibroso más fino.
+- Materia nueva: brasas (partículas incandescentes).
+- Encuentro: partículas de cada fuego viajan al otro, se juntan en el medio y ahí nace lo nuevo.
+- Final: reflexión nueva, mar más intenso, nombre recién a los 108 s, sin botón de volver a empezar a la vista.
+- Música: un motivo que vuelve (estrellas, voz baja, entero al final). Consignas de a una.
+Frases sin audio todavía (salen solo como texto): las dos del comienzo y las dos de la reflexión final.
+Probado solo en automático y en calidad baja. Sin probar: sonido de oído, casco, cuadros por segundo reales.
