@@ -1,0 +1,5 @@
+Resonancias - PRUEBA de alta calidad (6/12/2026). Página aparte: no reemplaza a /resonancias/ (versión 0.4).
+Entra directo a la creación con las tres materias. El poroso se genera como malla de celdas reales desde el gesto.
+Arriba a la derecha: MEDIR (cuadros por segundo, tiempos, triángulos) y CALIDAD (alta, media, baja).
+Parámetros: ?cal=alta|media|baja  ?etapa=bienvenida (recorrido completo)  ?sinmc (poroso liviano)  ?vox=.017 (detalle del poroso).
+Datos ficticios. No guarda voz. Sin probar en casco real.

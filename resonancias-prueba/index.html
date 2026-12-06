@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Resonancias · prueba de alta calidad</title>
+<style>
+:root{--tinta:#f6f1ff;--velo:rgba(22,15,40,.62);--filo:rgba(255,255,255,.28)}
+html,body{margin:0;height:100%;background:#1a1626;overflow:hidden;font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;color:var(--tinta);-webkit-user-select:none;user-select:none}
+canvas{display:block;touch-action:none}
+button{font:inherit;color:var(--tinta);cursor:pointer;border:1.5px solid var(--filo);background:var(--velo);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px;min-height:60px;padding:0 26px;font-size:17px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;transition:background .3s,border-color .3s,transform .2s}
+button:active{transform:scale(.97)}button:focus-visible{outline:3px solid #ffe08a;outline-offset:3px}
+.claro{background:rgba(246,241,255,.92);color:#241a40;border-color:transparent}
+/* textos: la narración arriba, la indicación abajo. Nunca tapan el centro. */
+#nar,#ins{position:fixed;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;transition:opacity 1.6s;max-width:min(30em,calc(100vw - 320px))}
+#nar{top:7vh;font-size:clamp(21px,2.5vw,31px);font-weight:400;line-height:1.35;text-shadow:0 1px 18px rgba(16,8,34,.85),0 0 3px rgba(16,8,34,.5)}
+#ins{bottom:calc(14px + 60px + 26px);font-size:clamp(16px,1.5vw,19px);font-weight:500;letter-spacing:.02em;background:var(--velo);backdrop-filter:blur(14px);padding:12px 24px;border-radius:999px;border:1.5px solid rgba(255,255,255,.14)}
+body:not([data-etapa=crear]):not([data-etapa=voz]) #ins{bottom:9vh}
+#nar.ver,#ins.ver{opacity:1}
+/* herramientas: aparecen solo en su etapa */
+.herr{opacity:0;pointer-events:none;transition:opacity 1.8s}
+body[data-etapa=crear] .crear,body[data-etapa=voz] .voz{opacity:1;pointer-events:auto}
+#pal{position:fixed;left:18px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;align-items:center;background:var(--velo);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1.5px solid rgba(255,255,255,.14);border-radius:34px;padding:16px 12px}
+.mat{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;backdrop-filter:none;border-radius:20px;padding:6px 8px;min-height:0;font-size:13px;letter-spacing:.12em}
+.mat i{display:block;width:68px;height:68px;border-radius:50%;border:3px solid transparent;transition:border-color .3s,transform .3s}
+.mat[aria-pressed=true] i{border-color:#fff;transform:scale(1.06)}
+.mat[data-m=fluido] i{background:conic-gradient(from 210deg,#ffd0b0,#f5a8e0,#9fd0ff,#b9ffe6,#fff3c8,#ffd0b0);box-shadow:inset 0 0 18px rgba(255,255,255,.85)}
+.mat[data-m=fibroso] i{background:repeating-linear-gradient(72deg,rgba(255,255,255,.55) 0 1.5px,transparent 1.5px 5px),linear-gradient(160deg,#ffb060,#59d6c8 55%,#7a86f2)}
+.mat[data-m=poroso] i{background:radial-gradient(circle at 30% 30%,#3a2412 0 9%,transparent 10%),radial-gradient(circle at 68% 38%,#3a2412 0 12%,transparent 13%),radial-gradient(circle at 44% 70%,#3a2412 0 11%,transparent 12%),radial-gradient(circle at 76% 74%,#3a2412 0 7%,transparent 8%),radial-gradient(circle at 18% 62%,#3a2412 0 6%,transparent 7%),radial-gradient(circle,#ffe2a8,#f0a850)}
+#bcol{min-height:52px;padding:0 14px;font-size:12.5px;letter-spacing:.1em;display:flex;align-items:center;gap:8px;line-height:1.15;text-align:left}
+#bcol b{display:block;width:26px;height:26px;border-radius:50%;flex:none;border:2px solid #fff}
+#cols{display:none;grid-template-columns:52px 52px;gap:8px}#pal.abierta #cols{display:grid}
+.color{padding:0;min-height:52px;width:52px;border:3px solid transparent;backdrop-filter:none}.color[aria-pressed=true]{border-color:#fff}
+#acc{position:fixed;right:18px;bottom:14px;display:flex;gap:12px}
+#auto{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);min-height:60px;font-size:14px;border-color:rgba(255,255,255,.14)}
+#vozui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px}
+#salir{position:fixed;top:0;left:0;padding:22px 30px 26px 22px;min-height:0;border:0;background:none;backdrop-filter:none;border-radius:0 0 28px 0;font-size:13px;letter-spacing:.16em;opacity:.8;text-shadow:0 1px 10px rgba(16,8,34,.9)}
+body[data-etapa=inicio] #salir{display:none}
+.velo{position:fixed;inset:0;display:none;flex-direction:column;gap:26px;align-items:center;justify-content:center;background:rgba(14,9,30,.74);text-align:center;font-size:clamp(20px,2.3vw,28px);padding:24px;z-index:5}
+.velo.ver{display:flex}.fila{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+#inicio{background:linear-gradient(rgba(14,9,30,.25),rgba(14,9,30,.6))}#inicio h1{margin:0;font-size:clamp(34px,6vw,76px);font-weight:300;letter-spacing:.32em;text-indent:.32em}#inicio p{margin:0;font-size:clamp(15px,1.5vw,19px);opacity:.85;max-width:32em;line-height:1.5}
+#nom{background:none;justify-content:flex-end;padding-bottom:6vh;pointer-events:none;z-index:4}#nom>*{pointer-events:auto}#nom p{margin:0;text-shadow:0 1px 14px rgba(16,8,34,.95);max-width:30em}
+#nom input{font:inherit;font-size:22px;min-height:60px;padding:0 22px;border-radius:999px;border:1.5px solid #fff;background:var(--velo);color:#fff;width:min(70vw,340px)}
+#dev{position:fixed;right:10px;top:10px;display:none;gap:6px}body.dev #dev{display:flex}#dev button{min-height:40px;font-size:12px;padding:0 12px;letter-spacing:.04em}
+#met{position:fixed;top:58px;left:150px;right:10px;font:12px ui-monospace,monospace;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:8px;display:none}
+@media (max-height:620px){.mat i{width:50px;height:50px}#pal{gap:8px;padding:10px 8px}button{min-height:50px}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+</style>
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+</head><body data-etapa="inicio">
+<div id="nar" role="status" aria-live="polite"></div>
+<div id="ins" role="status" aria-live="polite"></div>
+<div id="met"></div>
+<button id="salir">Salir</button>
+<div id="dev"><button id="bmet">Medir</button><button id="bcal">Calidad</button></div>
+<div id="pal" class="herr crear" role="group" aria-label="Materia y color">
+ <button class="mat" data-m="fluido" aria-pressed="true"><i></i>Fluido</button>
+ <button class="mat" data-m="fibroso" aria-pressed="false"><i></i>Fibroso</button>
+ <button class="mat" data-m="poroso" aria-pressed="false"><i></i>Poroso</button>
+ <button id="bcol" aria-expanded="false"><b id="bcolm" style="background:#ffb060"></b><span>Cambiar<br>color</span></button>
+ <div id="cols" role="group" aria-label="Colores">
+  <button class="color" data-c="ambar" aria-label="Ámbar" aria-pressed="true" style="background:#ffb060"></button><button class="color" data-c="coral" aria-label="Coral" aria-pressed="false" style="background:#ff8a7a"></button><button class="color" data-c="agua" aria-label="Verde agua" aria-pressed="false" style="background:#59d6c8"></button><button class="color" data-c="indigo" aria-label="Índigo" aria-pressed="false" style="background:#7a86f2"></button><button class="color" data-c="perla" aria-label="Perla" aria-pressed="false" style="background:#f2ecff"></button></div>
+</div>
+<button id="auto" class="herr crear" aria-label="Sumar un gesto sin dibujar">Dibujar por mí</button>
+<div id="acc" class="herr crear"><button id="atras">Atrás</button><button id="listo" class="claro">Finalizar</button></div>
+<div id="vozui" class="herr voz"><button id="mic" class="claro">Usar mi voz</button><button id="voz" aria-label="Dar aliento sin usar la voz: mantener apretado">Dar aliento</button></div>
+<div id="inicio" class="velo ver"><h1>RESONANCIAS</h1><p>PRUEBA DE ALTA CALIDAD. Entra directo a la creación: dibujá libremente con las tres materias. Arriba a la derecha, MEDIR muestra cuadros por segundo y tiempos, y CALIDAD cambia entre alta, media y baja.</p><div class="fila"><button id="comenzar" class="claro">Comenzar</button><button id="casco" style="display:none">Entrar con el casco</button></div></div>
+<div id="pausa" class="velo" role="dialog" aria-label="Salir"><div>¿Querés salir de la experiencia?</div><div class="fila"><button id="seguir" class="claro">Seguir</button><button id="sisalir">Salir</button></div></div>
+<div id="adios" class="velo" role="dialog"><div>Gracias por haber estado acá.</div><div class="fila"><button id="nuevo">Volver a empezar</button></div></div>
+<div id="nom" class="velo" role="dialog" aria-label="Nombre">
+ <p id="nomt">¿Querés dejar tu nombre junto a tu fuego? Solo si vos querés.</p>
+ <div class="fila" id="nom1"><button id="sinn" class="claro">Sin nombre</button><button id="conn">Con mi nombre</button></div>
+ <div class="fila" id="nom2" style="display:none"><input id="nin" maxlength="24" autocomplete="off" aria-label="Nombre"><button id="nok" class="claro">Guardar</button></div>
+ <div class="fila" id="nom3" style="display:none"><button id="otra">Nueva persona</button></div>
+</div>
+<script>if (new URLSearchParams(location.search).has("emu")) document.write('<script src="iwer.min.js"><\/script><script>window.xrd = new IWER.XRDevice(IWER.metaQuest3); xrd.installRuntime({ forceInstall: true }); xrd.primaryInputMode = "hand";<\/script>');</script>
+<script type="module" src="main.js"></script>
+<script type="module">
+const espera = () => window.app ? ui() : setTimeout(espera, 100); espera();
+function ui(){ const $ = s => [...document.querySelectorAll(s)], id = i => document.getElementById(i), marca = (l, b) => l.forEach(x => x.setAttribute('aria-pressed', x == b)), met = id('met'), q = new URLSearchParams(location.search);
+ document.body.classList.add('dev');
+ if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok) { id('casco').style.display = ''; id('casco').classList.add('claro'); id('comenzar').classList.remove('claro'); } }).catch(() => { });
+ id('casco').onclick = async () => { const r = await app.entrarXR(); if (r == 'ok') id('inicio').classList.remove('ver'); else id('casco').textContent = 'No se pudo entrar'; };
+ document.addEventListener('finxr', e => { id('nom').classList.remove('ver'); if (e.detail.nombre) { id('nom').classList.add('ver'); id('nomt').textContent = 'Escribí el nombre que quiere dejar junto a su fuego.'; id('nom1').style.display = 'none'; id('nom2').style.display = 'flex'; } else { app.cierraObra(''); id('adios').classList.add('ver'); } });
+ id('comenzar').onclick = () => { id('inicio').classList.remove('ver'); app.comenzar(); };
+ $('[data-m]').forEach(b => b.onclick = () => { app.material(b.dataset.m); marca($('[data-m]'), b); });
+ id('bcol').onclick = () => { const a = id('pal').classList.toggle('abierta'); id('bcol').setAttribute('aria-expanded', a); };
+ $('[data-c]').forEach(b => b.onclick = () => { app.color(b.dataset.c); marca($('[data-c]'), b); id('bcolm').style.background = b.style.background; id('pal').classList.remove('abierta'); id('bcol').setAttribute('aria-expanded', false); });
+ id('atras').onclick = () => app.deshacer(); id('listo').onclick = () => app.listo(); id('auto').onclick = () => app.gestoAuto();
+ const voz = id('voz'); voz.onpointerdown = () => app.voz(1); voz.onpointerup = voz.onpointerleave = voz.onpointercancel = () => app.voz(0);
+ const mic = id('mic'); mic.onclick = async () => { const r = await app.micro(); if (r == 'activo') mic.textContent = 'Te escucho'; else { mic.style.display = 'none'; voz.classList.add('claro'); } };
+ try { if (!navigator.mediaDevices || (document.featurePolicy && !document.featurePolicy.allowsFeature('microphone'))) { mic.style.display = 'none'; voz.classList.add('claro'); } } catch (e) { }
+ id('bmet').onclick = () => { met.style.display = met.style.display == 'block' ? 'none' : 'block'; };
+ const bcal = id('bcal'); bcal.onclick = () => { const o = ['baja', 'media', 'alta'], u = new URL(location.href), a = app.metricas().calidad; u.searchParams.set('cal', o[(o.indexOf(a) + 1) % 3]); location.href = u; }; bcal.textContent = 'Calidad: ' + app.metricas().calidad;
+ const pausa = id('pausa'); id('salir').onclick = () => { app.pausa(true); pausa.classList.add('ver'); id('seguir').focus(); }; id('seguir').onclick = () => { app.pausa(false); pausa.classList.remove('ver'); };
+ id('sisalir').onclick = () => { app.cierraObra(''); pausa.classList.remove('ver'); id('nom').classList.remove('ver'); id('adios').classList.add('ver'); };
+ const nuevo = () => location.reload(); id('nuevo').onclick = nuevo; id('otra').onclick = nuevo;
+ const fin = t => { id('nomt').textContent = t; id('nom1').style.display = id('nom2').style.display = 'none'; setTimeout(() => { id('nomt').textContent = ''; }, 9000); setTimeout(() => { id('nom3').style.display = 'flex'; }, 40000); };
+ document.addEventListener('cierre', () => id('nom').classList.add('ver'));
+ id('sinn').onclick = () => { app.cierraObra(''); fin('Tu fuego queda en el mar. Gracias.'); };
+ id('conn').onclick = () => { id('nom1').style.display = 'none'; id('nom2').style.display = 'flex'; id('nin').focus(); };
+ id('nok').onclick = () => fin(app.cierraObra(id('nin').value) ? 'Tu fuego queda en el mar, con tu nombre. Gracias.' : 'Tu fuego queda en el mar. Gracias.'); }
+</script>
+</body></html>
