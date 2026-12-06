@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Resonancias 0.3</title>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Resonancias 0.4</title>
 <style>
 :root{--tinta:#f6f1ff;--velo:rgba(22,15,40,.62);--filo:rgba(255,255,255,.28)}
 html,body{margin:0;height:100%;background:#1a1626;overflow:hidden;font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;color:var(--tinta);-webkit-user-select:none;user-select:none}
@@ -60,7 +60,7 @@ body[data-etapa=inicio] #salir{display:none}
 <button id="auto" class="herr crear" aria-label="Sumar un gesto sin dibujar">Dibujar por mí</button>
 <div id="acc" class="herr crear"><button id="atras">Atrás</button><button id="listo" class="claro">Finalizar</button></div>
 <div id="vozui" class="herr voz"><button id="mic" class="claro">Usar mi voz</button><button id="voz" aria-label="Dar aliento sin usar la voz: mantener apretado">Dar aliento</button></div>
-<div id="inicio" class="velo ver"><h1>RESONANCIAS</h1><p>Una experiencia para una persona sentada, con alguien que acompaña. Dura unos ocho minutos y se puede salir en cualquier momento. Mejor con sonido.</p><button id="comenzar" class="claro">Comenzar</button></div>
+<div id="inicio" class="velo ver"><h1>RESONANCIAS</h1><p>Una experiencia para una persona sentada, con alguien que acompaña. Dura unos ocho minutos y se puede salir en cualquier momento. Mejor con sonido.</p><div class="fila"><button id="comenzar" class="claro">Comenzar</button><button id="casco" style="display:none">Entrar con el casco</button></div></div>
 <div id="pausa" class="velo" role="dialog" aria-label="Salir"><div>¿Querés salir de la experiencia?</div><div class="fila"><button id="seguir" class="claro">Seguir</button><button id="sisalir">Salir</button></div></div>
 <div id="adios" class="velo" role="dialog"><div>Gracias por haber estado acá.</div><div class="fila"><button id="nuevo">Volver a empezar</button></div></div>
 <div id="nom" class="velo" role="dialog" aria-label="Nombre">
@@ -69,18 +69,23 @@ body[data-etapa=inicio] #salir{display:none}
  <div class="fila" id="nom2" style="display:none"><input id="nin" maxlength="24" autocomplete="off" aria-label="Nombre"><button id="nok" class="claro">Guardar</button></div>
  <div class="fila" id="nom3" style="display:none"><button id="otra">Nueva persona</button></div>
 </div>
+<script>if (new URLSearchParams(location.search).has("emu")) document.write('<script src="iwer.min.js"><\/script><script>window.xrd = new IWER.XRDevice(IWER.metaQuest3); xrd.installRuntime({ forceInstall: true }); xrd.primaryInputMode = "hand";<\/script>');</script>
 <script type="module" src="main.js"></script>
 <script type="module">
 const espera = () => window.app ? ui() : setTimeout(espera, 100); espera();
 function ui(){ const $ = s => [...document.querySelectorAll(s)], id = i => document.getElementById(i), marca = (l, b) => l.forEach(x => x.setAttribute('aria-pressed', x == b)), met = id('met'), q = new URLSearchParams(location.search);
  if (q.has('dev')) document.body.classList.add('dev');
+ if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok) { id('casco').style.display = ''; id('casco').classList.add('claro'); id('comenzar').classList.remove('claro'); } }).catch(() => { });
+ id('casco').onclick = async () => { const r = await app.entrarXR(); if (r == 'ok') id('inicio').classList.remove('ver'); else id('casco').textContent = 'No se pudo entrar'; };
+ document.addEventListener('finxr', e => { id('nom').classList.remove('ver'); if (e.detail.nombre) { id('nom').classList.add('ver'); id('nomt').textContent = 'Escribí el nombre que quiere dejar junto a su fuego.'; id('nom1').style.display = 'none'; id('nom2').style.display = 'flex'; } else { app.cierraObra(''); id('adios').classList.add('ver'); } });
  id('comenzar').onclick = () => { id('inicio').classList.remove('ver'); app.comenzar(); };
  $('[data-m]').forEach(b => b.onclick = () => { app.material(b.dataset.m); marca($('[data-m]'), b); });
  id('bcol').onclick = () => { const a = id('pal').classList.toggle('abierta'); id('bcol').setAttribute('aria-expanded', a); };
  $('[data-c]').forEach(b => b.onclick = () => { app.color(b.dataset.c); marca($('[data-c]'), b); id('bcolm').style.background = b.style.background; id('pal').classList.remove('abierta'); id('bcol').setAttribute('aria-expanded', false); });
  id('atras').onclick = () => app.deshacer(); id('listo').onclick = () => app.listo(); id('auto').onclick = () => app.gestoAuto();
  const voz = id('voz'); voz.onpointerdown = () => app.voz(1); voz.onpointerup = voz.onpointerleave = voz.onpointercancel = () => app.voz(0);
- const mic = id('mic'); mic.onclick = async () => { const r = await app.micro(); mic.textContent = r == 'activo' ? 'Te escucho' : 'Sin micrófono'; if (r != 'activo') { mic.classList.remove('claro'); voz.classList.add('claro'); } };
+ const mic = id('mic'); mic.onclick = async () => { const r = await app.micro(); if (r == 'activo') mic.textContent = 'Te escucho'; else { mic.style.display = 'none'; voz.classList.add('claro'); } };
+ try { if (!navigator.mediaDevices || (document.featurePolicy && !document.featurePolicy.allowsFeature('microphone'))) { mic.style.display = 'none'; voz.classList.add('claro'); } } catch (e) { }
  id('bmet').onclick = () => { met.style.display = met.style.display == 'block' ? 'none' : 'block'; };
  const bcal = id('bcal'); bcal.onclick = () => { const o = ['baja', 'media', 'alta'], u = new URL(location.href), a = app.metricas().calidad; u.searchParams.set('cal', o[(o.indexOf(a) + 1) % 3]); location.href = u; }; bcal.textContent = 'Calidad: ' + app.metricas().calidad;
  const pausa = id('pausa'); id('salir').onclick = () => { app.pausa(true); pausa.classList.add('ver'); id('seguir').focus(); }; id('seguir').onclick = () => { app.pausa(false); pausa.classList.remove('ver'); };

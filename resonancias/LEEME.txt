@@ -1,19 +1,21 @@
-RESONANCIAS 0.3 (5/12/2026) - primera versión integral, de principio a fin, para navegador de escritorio.
-Abrir index.html desde un servidor web (por ejemplo: python3 -m http.server). Parámetros: ?cal=baja|media|alta, ?dev (muestra Medir y Calidad),
-?ejemplo (ignora obras guardadas), ?local (no usa la nube), ?real (marca las obras como reales; sin esto se guardan como PRUEBA), ?etapa=agua|crear|... (salta a una etapa).
+RESONANCIAS 0.4 (5/12/2026) - versión integral + MODO CASCO (WebXR). Publicada en https://mariacioliii.github.io/ronda-gervital/resonancias/
+Todo lo de la 0.3 (ver en-vivo-0.3/LEEME.txt) más:
 
-ETAPAS: inicio, bienvenida, agua, crear, voz, encuentro, cierre, fin. Los tiempos son orientativos; agua, crear y voz avanzan por lo que hace la persona.
-SONIDO: escala única (re pentatónica). Cada materia tiene timbre propio. El gesto suena mientras se dibuja (altura = nota, velocidad = intensidad).
-La identidad sonora de una obra sale de sus gestos, no se guarda aparte. En el encuentro las dos melodías se alternan y aparece una tercera voz entre ambas.
-GUARDADO: receta (gestos, materia, color), fecha y nombre solo con consentimiento. Nunca voz. Local (localStorage) y nube (Supabase, tabla resonancias_obras,
-solo lectura y alta; columna prueba=true para datos ficticios). Si no hay conexión queda local y se sube al próximo inicio.
-OBRAS DE EJEMPLO: las tres recetas EJ del código no son de personas y nunca se suben.
+MODO CASCO (botón ENTRAR CON EL CASCO, aparece solo si el navegador tiene WebXR):
+- Sentada, cámara quieta. El agua queda a 0,62 m del piso, a la altura de las manos (?agua=0.55 la cambia).
+- Manos: una perla por articulación. Mano bajo el agua = ondas y gota sonora. Pulgar + índice juntos = dibujar en 3D. Con controles: gatillo.
+- La obra se dibuja cerca y chica (escala 0,14) y al llegar el encuentro se aleja sola y crece hasta 6,5 m. La persona no se mueve.
+- Paleta 3D a la izquierda con tres muestras VIVAS (esculturas mínimas de cada materia), CAMBIAR COLOR (pasa al color siguiente),
+  ATRÁS y FINALIZAR a la derecha, DAR ALIENTO en la etapa de la voz, SALIR chico arriba a la izquierda con confirmación. Se tocan con la punta del índice.
+- Texto de narración e indicación en un cartel fijo en el mundo, a 2,6 m.
+- El micrófono se pide ANTES de entrar a la sesión. El nombre, si lo quiere dejar, lo anota quien acompaña al salir.
+PROBADO con el emulador IWER de Meta (xrprueba.js, ?emu): entrar a la sesión, 3 toques de agua con la mano, elegir materia y color tocando,
+dibujar un gesto con pellizco, FINALIZAR, viaje de la obra, encuentro y pregunta del nombre.
+SIN PROBAR EN CASCO REAL: rendimiento, reflejo en los dos ojos, comodidad del alcance, tamaño del texto, micrófono dentro de la sesión.
+DATO MEDIDO EN EL EMULADOR: en casco la escena se dibuja 4 veces por cuadro (dos ojos + reflejo de cada ojo): 1,07 millones de triángulos y 128 llamadas
+en calidad baja. Es el primer punto a optimizar si el Quest no llega a 72 cuadros por segundo.
 
-PROBADO (prueba.js, navegador sin placa de video, calidad baja): recorrido completo con 22 toques de agua, 4 gestos de tres materias, ATRÁS, DIBUJAR POR MÍ,
-SALIR y SEGUIR, voz con barra espaciadora, encuentro con respuesta de las cuatro obras, cierre con las obras alejándose y nombre guardado.
-285 mil triángulos, 38 llamadas, física 11 ms en la nube. Se corrigió una inestabilidad de la física del vidrio que aparecía pasados dos minutos.
-SIN PROBAR: el sonido (no se pudo escuchar), el micrófono, la conexión real con Supabase desde el navegador (la nube de desarrollo la bloquea),
-cuadros por segundo en una computadora con placa de video, y todo lo de casco (el modo ?xr solo muestra la escena).
+CORRECCIONES tras la prueba de María Paz (5/12 23:05): la etapa de la voz deja la consigna visible, avisa que sigue sola, avanza a los 18 s de usar
+voz o aliento (45 s como máximo) y avisa si no hay micrófono.
 
-LICENCIAS: three.js r187 (MIT). Todo lo demás es código propio y procedural. Shadertoy se usó solo como referencia de técnicas (su licencia por defecto,
-CC BY-NC-SA, no permite reutilizar código acá). La frase «un mar de fueguitos» es de Eduardo Galeano, «El mundo» (El libro de los abrazos).
+LICENCIAS: three.js r187 (MIT). IWER 2.9.2 de Meta (MIT), solo para pruebas (iwer.min.js se carga únicamente con ?emu). Resto: código propio.
