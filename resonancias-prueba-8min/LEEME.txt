@@ -1,0 +1,9 @@
+Resonancias 0.7 (6/12/2026) = 0.6 + ritmo de ocho minutos y guion de María Paz.
+Sale de en-vivo-0.6 con el parche p8.py. La carpeta three/ es la misma de en-vivo-0.4.
+Cambios:
+- Comienzo de 70 s: los fuegos aparecen de a poco (cada uno con su turno) y cada toque en el agua adelanta su aparición.
+- Guion nuevo en las cuatro partes (texto en pantalla; la voz grabada sigue pendiente).
+- Encuentro en tres momentos que hace la persona: cada toque acerca al otro fuego; al llegar se prestan color; lo nuevo nace y crece con cada toque. Si nadie toca, avanza solo más lento (unos 110 s).
+- Cierre de 125 s: las obras se alejan en 62 s, cada toque enciende más mar, pregunta del nombre a los 80 s.
+Probado: recorrido automático en calidad baja con toques y sin toques (t8.js), capturas del comienzo en media.
+Sin probar: casco, sonido de oído, cuadros por segundo reales, calidad alta de punta a punta.
