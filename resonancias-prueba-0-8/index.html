@@ -72,7 +72,7 @@ canvas{cursor:none}</style>
  <div class="fila" id="nom3" style="display:none"><button id="otra" style="min-height:44px;font-size:12px;opacity:.7">Nueva persona</button></div>
 </div>
 <script>if (new URLSearchParams(location.search).has("emu")) document.write('<script src="iwer.min.js"><\/script><script>window.xrd = new IWER.XRDevice(IWER.metaQuest3); xrd.installRuntime({ forceInstall: true }); xrd.primaryInputMode = "hand";<\/script>');</script>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=81"></script>
 <script type="module">
 const espera = () => window.app ? ui() : setTimeout(espera, 100); espera();
 function ui(){ const $ = s => [...document.querySelectorAll(s)], id = i => document.getElementById(i), marca = (l, b) => l.forEach(x => x.setAttribute('aria-pressed', x == b)), met = id('met'), q = new URLSearchParams(location.search);
