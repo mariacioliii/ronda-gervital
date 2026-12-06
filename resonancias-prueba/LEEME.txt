@@ -1,5 +1,20 @@
-Resonancias - PRUEBA de alta calidad (6/12/2026). Página aparte: no reemplaza a /resonancias/ (versión 0.4).
-Entra directo a la creación con las tres materias. El poroso se genera como malla de celdas reales desde el gesto.
-Arriba a la derecha: MEDIR (cuadros por segundo, tiempos, triángulos) y CALIDAD (alta, media, baja).
-Parámetros: ?cal=alta|media|baja  ?etapa=bienvenida (recorrido completo)  ?sinmc (poroso liviano)  ?vox=.017 (detalle del poroso).
-Datos ficticios. No guarda voz. Sin probar en casco real.
+RESONANCIAS 0.6 (6/12/2026) - versión web completa, calidad alta por defecto. Las versiones anteriores quedan intactas.
+
+RECORRIDO (unos 7 minutos, todo de noche azul)
+1 Bienvenida, 46 s: relato propio inspirado en «El mundo» de Galeano frente al mar de fuegos. Se puede tocar el agua mientras se escucha.
+2 Crear, sin reloj: hasta 5 gestos con tres materias y cinco colores. ATRÁS, FINALIZAR, DIBUJAR POR MÍ.
+3 Voz, 13 a 36 s: micrófono (solo volumen, no se graba) o DAR ALIENTO. La obra crece.
+4 Encuentro, 62 a 82 s: llega la obra anterior; tocar el agua la llama y contesta; a los 42 s nace una tercera forma, mezcla de las dos.
+5 Cierre: las obras se alejan, aparecen otras, mar de fueguitos; a los 46 s, nombre con consentimiento.
+
+NUEVO
+- Trazo: sigue a la mano con inercia, se ve como cinta de luz, y al soltar se suaviza y se reparte parejo (función organico).
+- Mano: perla de luz con su reflejo sobre el agua (escritorio). Cursor oculto.
+- Poroso de celdas reales generado por partes desde el gesto.
+- Cámara a unos 5,5 m de la obra; la obra crece a 1,5 después de FINALIZAR.
+- Voz grabada opcional: si existe voz/lista.json (lista de ids) y voz/<id>.mp3, cada frase suena y la música baja. Ids en el guion.
+- Tecla M: muestra MEDIR y CALIDAD. Parámetros: ?cal=alta|media|baja ?dev ?etapa= ?local ?ejemplo ?sinmc ?sinvoz.
+
+PROBADO (navegador sin placa, automático): recorrido completo en calidad baja con mouse (4 gestos, ATRÁS, SALIR, voz, 2 llamadas en el encuentro,
+forma nueva, cierre, nombre guardado). Capturas de crear, encuentro y cierre en media y alta.
+SIN PROBAR: cuadros por segundo reales, sonido de oído, micrófono, casco real. El modo casco no se volvió a probar en el emulador con esta versión.
