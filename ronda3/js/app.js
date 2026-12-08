@@ -40,6 +40,7 @@ const Vista = {
     h.classList.toggle("w980", w >= 980);
     h.classList.toggle("w700", w >= 700);
     h.classList.toggle("n520", w <= 520);
+    h.classList.toggle("n360", w <= 360);
     const b = $("#vista");
     if (b) { b.hidden = !puede; b.innerHTML = cel ? `${ic("chevL", "s")} Ver como en la PC` : `${ic("install", "s")} Ver como app de celular`; }
     const c = $("#vista-cap"); if (c) c.hidden = !cel;
@@ -80,6 +81,10 @@ function render() {
   if (sc) sc.scrollTop = scrollY; else window.scrollTo(0, scrollY);
   marcoScroll();
   initRuedas();
+  /* Lector de pantalla y teclado: al abrirse una hoja, la ficha o la alarma, el foco entra ahí */
+  const capa = Alarm.activa ? "a" : ui.sheet ? "s" + ui.sheet.s : ui.ficha ? "f" : "";
+  if (capa && capa !== render.capa && !focusSel) { const c = $(".alarm") || $(".sheet") || $(".drawer"); if (c) c.focus({ preventScroll: true }); }
+  render.capa = capa;
   if (ui.scrollTo) { const el = root.querySelector(`[data-ronda="${ui.scrollTo}"]`); ui.scrollTo = null; if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })); }
 }
 function marcoScroll() { const a = $("#app"); a.style.setProperty("--st", (scroller() ? a.scrollTop : 0) + "px"); }
@@ -102,6 +107,11 @@ function renderSoft() {
   if (a && a.matches("input,textarea,select")) { const t = $(".toast"); if (t && !ui.toast) t.remove(); return; }
   render();
 }
+
+/* Tamaño de letra: lo elige cada persona en su celular */
+const LETRAS = [{ v: "normal", t: "Normal", px: 18 }, { v: "grande", t: "Grande", px: 22 }, { v: "mayor", t: "Más grande", px: 26 }];
+const letraActual = () => { const v = lsGet("ronda-letra"); return LETRAS.some((l) => l.v === v) ? v : "normal"; };
+function aplicarLetra() { document.documentElement.dataset.letra = letraActual(); }
 
 const goTab = (t) => { ui.tab = t; if (t === "hoy") ui.ronda = null; ui.sub = null; ui.ficha = null; ui.sheet = null; toTop(); };
 const openSheet = (s, extra = {}) => { ui.sheet = { s, ...extra }; };
@@ -136,7 +146,8 @@ const A = {
   verPass() { ui.ver = !ui.ver; },
   async entrar() {
     const f = ui.form || {};
-    const usuario = (f.usuario || "").trim(), pass = f.pass || "";
+    /* El usuario se acepta con mayúsculas, tildes o espacios de más: los usuarios se guardan sin nada de eso */
+    const usuario = sinTildes(f.usuario || "").replace(/\s+/g, ""), pass = f.pass || "";
     if (!usuario || !pass) { ui.loginErr = "Escribí tu usuario y tu contraseña."; return; }
     ui.ocupado = true; ui.loginErr = null; ui.loginMsg = null; render();
     try {
@@ -359,6 +370,7 @@ const A = {
 
   /* Ajustes */
   cfgToggle(d) { saveCfg({ [d.k]: !S.cfg[d.k] }); },
+  letra(d) { lsSet("ronda-letra", d.v); aplicarLetra(); },
   cfgStep(d) { const v = Math.min(+d.max, Math.max(+d.min, S.cfg[d.k] + +d.d)); saveCfg({ [d.k]: v }); },
   async pedirNotif() { try { await Notification.requestPermission(); } catch (e) {} render(); },
   probarAlarma(d) { ui.sheet = null; Alarm.probar(d.k); },
@@ -636,6 +648,7 @@ function tick(force) {
 
 /* ---------- Arranque ---------- */
 async function start() {
+  aplicarLetra();
   Vista.init();
   render();
   await DB.open();

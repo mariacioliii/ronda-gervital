@@ -119,7 +119,9 @@ const Alarm = {
       const h = mins(r.hora);
       const pendientes = r.items.filter((t) => abierta(estado(t)));
       if (!pendientes.length) continue;
-      if (ahora >= h && ahora < h + 5 && !ya.includes("r" + r.hora)) {
+      /* Suena al llegar la hora. Si el celular estaba dormido o la app recién se abre, suena igual
+         mientras la ronda no esté atrasada (después se encarga el aviso de atraso). */
+      if (ahora >= h && ahora <= h + S.cfg.margen && !ya.includes("r" + r.hora)) {
         this.marcar("r" + r.hora); this.disparar("ronda", r, pendientes); return;
       }
       const atras = pendientes.filter((t) => estado(t) === "atrasada");
