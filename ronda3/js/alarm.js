@@ -133,7 +133,7 @@ const Alarm = {
   disparar(kind, r, items, pospuesta) {
     this.activa = { kind, pospuesta: !!pospuesta, hora: r.hora, total: items.length, personas: new Set(items.map((t) => t.p.id)).size, nombres: [...new Set(items.map((t) => primerNombre(t.p.nombre)))] };
     Sound.play(kind);
-    notificar(kind === "ronda" ? `Ronda de las ${r.hora}` : `Quedan tomas de las ${r.hora} sin dar`,
+    notificar(`${kind === "ronda" ? "ronda" : "atraso"}-${r.hora}`, kind === "ronda" ? `Ronda de las ${r.hora}` : `Quedan tomas de las ${r.hora} sin dar`,
       kind === "ronda" ? `${plural(this.activa.personas, "persona")} · ${plural(this.activa.total, "toma")}: ${this.activa.nombres.join(", ")}` : `${plural(this.activa.total, "toma")} atrasada${this.activa.total === 1 ? "" : "s"}: ${this.activa.nombres.join(", ")}`);
     render();
   },
@@ -146,11 +146,14 @@ const Alarm = {
   cerrar() { Sound.stop(); this.activa = null; },
 };
 
-async function notificar(titulo, cuerpo) {
+/* La etiqueta es la misma que usa el aviso del servidor (ronda-HH:MM, atraso-HH:MM): si llegan los dos,
+   el celular muestra uno solo en vez de dos avisos por la misma ronda. */
+async function notificar(tag, titulo, cuerpo) {
   try {
-    if (!("Notification" in window) || Notification.permission !== "granted" || document.visibilityState === "visible" && document.hasFocus()) return;
-    const opts = { body: cuerpo, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "ronda", renotify: true, requireInteraction: true };
+    if (DEMO || window.RONDA_NATIVA || !("Notification" in window) || Notification.permission !== "granted" || document.visibilityState === "visible" && document.hasFocus()) return;
+    const opts = { body: cuerpo, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag, renotify: true, requireInteraction: true };
     const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
+    if (reg && (await reg.getNotifications({ tag }).catch(() => [])).length) return; // el servidor ya avisó de esta ronda
     if (reg) reg.showNotification(titulo, opts); else new Notification(titulo, opts);
   } catch (e) {}
 }

@@ -5,7 +5,7 @@
 
 const Nativa = {
   get plugin() { try { return window.Capacitor?.Plugins?.RondaAlarma || null; } catch (e) { return null; } },
-  get activa() { return !!(window.Capacitor?.isNativePlatform?.() && this.plugin); },
+  get activa() { return !DEMO && !!(window.Capacitor?.isNativePlatform?.() && this.plugin); }, // la demostración no programa alarmas
   ultima: "",
 
   /* Lista de alarmas de los próximos 7 días */
@@ -23,21 +23,32 @@ const Nativa = {
         const [h, m] = r.hora.split(":").map(Number);
         const d = new Date(iso + "T00:00:00"); d.setHours(h, m, 0, 0);
         const cuando = d.getTime() - desfase;
-        if (cuando <= ahora + 5000) continue;
         const personas = new Set(pendientes.map((t) => t.p.id)).size;
         const nombres = [...new Set(pendientes.map((t) => primerNombre(t.p.nombre)))];
-        lista.push({
-          id: `${iso} ${r.hora}`,
+        if (cuando > ahora + 5000) lista.push({
+          id: `${iso} ${r.hora}`, kind: "ronda",
           at: cuando,
           hora: r.hora,
           title: `Ronda de las ${r.hora}`,
           body: `${plural(personas, "persona")} · ${plural(pendientes.length, "toma")}: ${nombres.join(", ")}`,
         });
-        if (lista.length >= 40) return lista;
+        /* Aviso de atraso: si pasado el margen la ronda sigue con tomas sin dar. Lleva la lista de tomas para que,
+           antes de sonar, el celular pregunte al servidor si otra persona ya las registró desde otro celular. */
+        const atraso = cuando + (S.cfg.margen + 1) * 60000;
+        if (atraso > ahora + 5000) lista.push({
+          id: `${iso} ${r.hora} atraso`, kind: "atraso",
+          at: atraso,
+          hora: r.hora,
+          title: `Quedan tomas de las ${r.hora} sin dar`,
+          body: `${plural(pendientes.length, "toma")} sin registrar: ${nombres.join(", ")}`,
+          ids: pendientes.map((t) => t.id), aus: pendientes.map((t) => `${iso}|${t.p.id}`),
+        });
       }
     }
-    return lista;
+    return lista.sort((a, b) => a.at - b.at).slice(0, 60);
   },
+  /* Con qué preguntar al servidor desde la alarma (solo lectura de lo que cambió desde ahora) */
+  consulta() { return Nube.activa ? { url: NUBE.url, key: NUBE.key, clave: Nube.clave, desde: Nube.seq } : null; },
 
   async programar(forzar) {
     if (!this.activa || typeof listo === "undefined" || !listo) return;
@@ -46,7 +57,7 @@ const Nativa = {
     try { lista = this.calcular(); } catch (e) { return; }
     const firma = JSON.stringify(lista);
     if (!forzar && firma === this.ultima) return;
-    try { await this.plugin.schedule({ alarms: lista }); this.ultima = firma; } catch (e) { console.warn("RondaAlarma", e); }
+    try { await this.plugin.schedule({ alarms: lista, check: this.consulta() }); this.ultima = firma; } catch (e) { console.warn("RondaAlarma", e); }
   },
 
   parar() { if (this.activa) this.plugin.stop().catch(() => {}); },
@@ -68,7 +79,9 @@ const Nativa = {
   Sound.play = function (kind) {
     const a = Alarm.activa;
     // Si es la alarma pospuesta y el sistema también la pospuso, suena la del sistema
-    const nativaSuena = a && !a.prueba && (a.pospuesta ? Date.now() - Nativa.pospuso < 15 * 60000 : kind === "ronda");
+    /* El aviso de atraso del sistema suena al minuto siguiente de vencer el margen: si la app lo muestra en ese momento, no suma su sonido */
+    const atrasoAhora = a && kind === "atraso" && Math.abs(nowMin() - (mins(a.hora) + S.cfg.margen + 1)) <= 2;
+    const nativaSuena = a && !a.prueba && (a.pospuesta ? Date.now() - Nativa.pospuso < 15 * 60000 : kind === "ronda" || atrasoAhora);
     if (Nativa.activa && nativaSuena) { this.vibrar(kind); return; }
     return playWeb(kind);
   };

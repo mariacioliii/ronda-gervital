@@ -44,7 +44,10 @@ jobs:
         with:
           name: ronda-gervital-apk
           path: android-app/salida/ronda-gervital.apk
+      # Las ramas de trabajo (claude/**) solo compilan y dejan el APK como archivo de la corrida, para probarlo antes.
+      # El APK que descarga el equipo (android-latest) se reemplaza únicamente cuando el commit lo pide con [publicar-apk].
       - name: Publicar para descargar desde el celular
+        if: github.ref == 'refs/heads/android-app' || contains(github.event.head_commit.message, '[publicar-apk]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

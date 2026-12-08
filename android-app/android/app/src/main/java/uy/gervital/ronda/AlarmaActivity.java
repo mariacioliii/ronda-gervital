@@ -39,6 +39,10 @@ public class AlarmaActivity extends Activity {
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         armar();
+        // Android 16 ya no llama a onBackPressed: el gesto de «atrás» se frena con este registro (la alarma se apaga con sus botones)
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { });
+        }
         if (!AlarmaService.sonando) finish();
     }
 
@@ -53,7 +57,7 @@ public class AlarmaActivity extends Activity {
         col.setPadding(dp(24), dp(40), dp(24), dp(24));
 
         TextView k = new TextView(this);
-        k.setText("●  RONDA DE MEDICACIÓN");
+        k.setText("atraso".equals(AlarmaService.tipoActual) ? "QUEDAN TOMAS SIN DAR" : "RONDA DE MEDICACIÓN");
         k.setTextColor(Color.parseColor("#CDBBD1"));
         k.setTextSize(13);
         k.setLetterSpacing(0.14f);
@@ -104,6 +108,11 @@ public class AlarmaActivity extends Activity {
         col.addView(ver, lp);
         col.addView(posp, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(60)));
         col.addView(apagar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        // Android 15 y 16 dibujan la app de borde a borde: se deja lugar para la barra de estado y la de gestos
+        col.setOnApplyWindowInsetsListener((v, in) -> {
+            v.setPadding(dp(24), dp(40) + in.getSystemWindowInsetTop(), dp(24), dp(24) + in.getSystemWindowInsetBottom());
+            return in;
+        });
         setContentView(col);
     }
 

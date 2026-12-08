@@ -13,7 +13,8 @@ const Nube = {
   estado: "off", // off · ok · subiendo · sinred · error
   ultima: null,
   _t: null,
-  get disponible() { return !window.RONDA_ARTIFACT && "fetch" in window; },
+  get disponible() { return !DEMO && !window.RONDA_ARTIFACT && "fetch" in window; },
+  get token() { return lsGet("ronda-token"); },
   get clave() { return lsGet("ronda-centro"); },
   get activa() { return this.disponible && !!this.clave; },
   get seq() { return +(lsGet("ronda-seq") || 0); },
@@ -21,6 +22,7 @@ const Nube = {
   guardarCola(c) { lsSet("ronda-cola", JSON.stringify(c)); },
 
   async rpc(fn, args) {
+    if (DEMO) throw new Error("demo"); // la demostración nunca habla con el servidor
     const r = await fetch(`${NUBE.url}/rest/v1/rpc/${fn}`, {
       method: "POST", headers: { apikey: NUBE.key, Authorization: `Bearer ${NUBE.key}`, "Content-Type": "application/json" }, body: JSON.stringify(args),
     });
@@ -29,48 +31,102 @@ const Nube = {
   },
 
   /* Cada cambio guardado en el celular se anota para subir */
-  encolar(tienda, obj, borrado) {
+  encolar(tienda, obj, borrado, seqBorrar) {
     if (!this.activa) return;
     const id = borrado ? obj : obj.id;
     if (soloLocal(tienda, id)) return;
     let data = borrado ? null : obj;
     if (tienda === "kv" && id === "cfg" && data) { data = { ...data }; delete data.demoOffset; }
-    const c = this.cola(); c[`${tienda}|${id}`] = { tienda, id, data, borrado: !!borrado }; this.guardarCola(c);
+    const c = this.cola(); const k = `${tienda}|${id}`;
+    const fila = { tienda, id, data, borrado: !!borrado };
+    if (conVersion(tienda)) {
+      /* base = la versión del servidor que este celular vio por última vez (null = no sabía que existiera) */
+      const visto = borrado ? (SeqBorrados[k] ?? seqBorrar) : (obj._seq ?? SeqBorrados[k]);
+      fila.base = c[k] && "base" in c[k] ? c[k].base : visto ?? null;
+      if (data) { fila.data = { ...data }; delete fila.data._seq; }
+    }
+    c[k] = fila; this.guardarCola(c);
     clearTimeout(this._t); this._t = setTimeout(() => this.sincronizar(), 1200);
   },
 
+  /* Sube lo pendiente. Con sesión (token) usa la subida segura: el servidor no deja que un registro pise a otro
+     que este celular no había visto; lo devuelve como conflicto para revisar. */
+  async subir(docs) {
+    const res = { conflictos: [], aceptados: [], rechazados: [] };
+    for (let i = 0; i < docs.length; i += 500) {
+      const lote = docs.slice(i, i + 500);
+      if (this.token && !this.v1) {
+        try {
+          const r = await this.rpc("ronda_subir2", { p_token: this.token, p_docs: lote });
+          for (const k of ["conflictos", "aceptados", "rechazados"]) res[k].push(...(r[k] || []));
+          continue;
+        } catch (e) {
+          if (e.status === 404) this.v1 = true; // el servidor todavía no tiene la subida segura
+          else if (String(e.message).includes("sesion vencida")) { e.sesion = true; throw e; }
+          else throw e;
+        }
+      }
+      await this.rpc("ronda_subir", { p_clave: this.clave, p_docs: lote.map(({ base, ...d }) => d) });
+    }
+    return res;
+  },
   async sincronizar() {
     if (!this.activa || this._corriendo || !navigator.onLine) { if (this.activa && !navigator.onLine) this.estado = "sinred"; return; }
     this._corriendo = true;
     try {
       const c = this.cola(); const docs = Object.values(c);
-      for (let i = 0; i < docs.length; i += 500) await this.rpc("ronda_subir", { p_clave: this.clave, p_docs: docs.slice(i, i + 500) });
-      if (docs.length) { const ahora = this.cola(); for (const k of Object.keys(c)) if (JSON.stringify(ahora[k]) === JSON.stringify(c[k])) delete ahora[k]; this.guardarCola(ahora); }
-      let cambios = 0, filas;
+      let cambios = 0;
+      if (docs.length) {
+        const res = await this.subir(docs);
+        const ahora = this.cola();
+        for (const k of Object.keys(c)) if (JSON.stringify(ahora[k]) === JSON.stringify(c[k])) delete ahora[k];
+        /* Lo aceptado queda con su número de versión; si mientras tanto se volvió a tocar, lo pendiente parte de esa versión */
+        for (const a of res.aceptados) {
+          if (!conVersion(a.tienda)) continue;
+          const k = `${a.tienda}|${a.id}`;
+          if (ahora[k]) ahora[k].base = a.seq;
+          const loc = (a.tienda === "registros" ? S.reg : S.aus).get(a.id);
+          if (loc) { loc._seq = a.seq; await DB.put(a.tienda, loc); }
+          else SeqBorrados[k] = a.seq;
+        }
+        /* Conflicto: en el servidor había otro registro. Queda ese, con el nuestro al lado, y se avisa. */
+        for (const x of res.conflictos) {
+          delete ahora[`${x.tienda}|${x.id}`];
+          await DB.put(x.tienda, { ...x.data, _seq: x.seq }); cambios++;
+        }
+        for (const x of res.rechazados) delete ahora[`${x.tienda}|${x.id}`];
+        this.guardarCola(ahora);
+        const reales = res.conflictos.filter((x) => !x.silencioso).length;
+        if (reales) this.avisoConflicto = reales;
+      }
+      let filas;
       do {
         filas = await this.rpc("ronda_bajar", { p_clave: this.clave, p_desde: this.seq });
         const pend = this.cola();
         for (const f of filas) {
           lsSet("ronda-seq", String(f.seq));
           if (soloLocal(f.tienda, f.id) || pend[`${f.tienda}|${f.id}`]) continue;
-          if (f.borrado) await DB.del(f.tienda, f.id);
+          if (f.borrado) { await DB.del(f.tienda, f.id); if (conVersion(f.tienda)) SeqBorrados[`${f.tienda}|${f.id}`] = f.seq; }
           else {
             let d = f.data;
-            if (f.tienda === "kv" && f.id === "cfg") d = { ...d, demoOffset: S.cfg.demoOffset || 0 };
+            if (f.tienda === "kv" && f.id === "cfg") d = { ...d, demoOffset: 0 };
+            if (conVersion(f.tienda)) d = { ...d, _seq: f.seq };
             await DB.put(f.tienda, d);
           }
           cambios++;
         }
       } while (filas.length >= 5000);
       if (cambios) {
-        const uid = S.user?.id, demo = Clock.offsetMin;
-        await loadAll(); Clock.offsetMin = demo;
+        const uid = S.user?.id;
+        await loadAll();
         S.user = uid ? staffById(uid) || null : null;
         if (uid && !S.user) ui = UI0();
         if (listo && !ui.sheet && !isTyping()) render();
       }
+      if (this.avisoConflicto && listo && S.user) { const n = this.avisoConflicto; this.avisoConflicto = 0; toast(n === 1 ? "Otra persona ya había registrado una toma. Quedó marcada para revisar." : `Otra persona ya había registrado ${n} tomas. Quedaron marcadas para revisar.`, false, "info"); }
       this.estado = "ok"; this.ultima = Date.now();
     } catch (e) {
+      if (e.sesion) { this.estado = "error"; this._corriendo = false; cerrarPorSesion(); return; }
       this.estado = e.status ? "error" : "sinred";
       console.warn("sincronizar", e);
     } finally { this._corriendo = false; }
@@ -111,9 +167,12 @@ const Nube = {
   async hayCuentas() { return !!(await this.rpc("ronda_hay_cuentas", {})); },
   async entrar(usuario, pass) {
     let r;
-    try { r = await this.rpc("ronda_entrar", { p_usuario: usuario, p_pass: pass }); }
-    catch (e) { throw new Error(e.status ? (String(e.message).includes("muchos") ? "muchos" : "error") : "red"); }
+    try {
+      try { r = await this.rpc("ronda_entrar2", { p_usuario: usuario, p_pass: pass }); }
+      catch (e) { if (e.status !== 404) throw e; r = await this.rpc("ronda_entrar", { p_usuario: usuario, p_pass: pass }); }
+    } catch (e) { throw new Error(e.status ? (String(e.message).includes("muchos") ? "muchos" : "error") : "red"); }
     if (!r || !r.clave) throw new Error("datos");
+    if (r.token) { lsSet("ronda-token", r.token); this.v1 = false; } else lsDel("ronda-token");
     if (r.clave !== this.clave) {
       await DB.clearAll();
       lsSet("ronda-centro", r.clave); lsSet("ronda-seq", "0"); this.guardarCola({});
@@ -134,16 +193,36 @@ const Nube = {
     await this.rpc("ronda_primer_admin", { p_clave: this.clave, p_usuario: usuario, p_pass: pass, p_staff: staffId });
   },
   async cuentaGuardar(staffId, usuario, pass, activo) {
-    try { await this.rpc("ronda_cuenta_guardar", { p_clave: this.clave, p_staff: staffId, p_usuario: usuario, p_pass: pass || null, p_activo: activo !== false }); }
-    catch (e) { const m = String(e.message); throw new Error(m.includes("ocupado") ? "ocupado" : m.includes("corta") ? "corta" : e.status ? "error" : "red"); }
+    if (DEMO) return;
+    const args = { p_staff: staffId, p_usuario: usuario, p_pass: pass || null, p_activo: activo !== false };
+    try {
+      if (this.token && !this.v1) {
+        try { await this.rpc("ronda_cuenta_guardar2", { p_token: this.token, ...args }); return; }
+        catch (e) { if (e.status !== 404) throw e; this.v1 = true; }
+      }
+      await this.rpc("ronda_cuenta_guardar", { p_clave: this.clave, ...args });
+    } catch (e) { const m = String(e.message); throw new Error(m.includes("ocupado") ? "ocupado" : m.includes("corta") ? "corta" : m.includes("permiso") ? "permiso" : m.includes("sesion") ? "sesion" : e.status ? "error" : "red"); }
   },
   async cambiarPass(usuario, actual, nueva) {
     let ok;
-    try { ok = await this.rpc("ronda_cambiar_pass", { p_usuario: usuario, p_actual: actual, p_nueva: nueva }); }
-    catch (e) { throw new Error(e.status ? "error" : "red"); }
+    try {
+      if (this.token && !this.v1) {
+        try { ok = await this.rpc("ronda_cambiar_pass2", { p_token: this.token, p_actual: actual, p_nueva: nueva }); }
+        catch (e) { if (e.status !== 404) throw e; this.v1 = true; }
+      }
+      if (ok === undefined) ok = await this.rpc("ronda_cambiar_pass", { p_usuario: usuario, p_actual: actual, p_nueva: nueva });
+    } catch (e) { throw new Error(String(e.message).includes("muchos") ? "muchos" : e.status ? "error" : "red"); }
     if (!ok) throw new Error("actual");
   },
-  salir() { lsDel("ronda-centro"); lsDel("ronda-seq"); lsDel("ronda-cola"); this.estado = "off"; },
+  salir() { this.cerrarSesion(); lsDel("ronda-centro"); lsDel("ronda-seq"); lsDel("ronda-cola"); this.estado = "off"; },
+  /* Cerrar sesión: el token deja de servir en el servidor */
+  cerrarSesion() { const t = this.token; lsDel("ronda-token"); if (t && this.disponible) this.rpc("ronda_salir", { p_token: t }).catch(() => {}); },
+  /* Una sesión abierta antes de la actualización no tiene token: si el servidor ya pide sesión, hay que entrar de nuevo */
+  async pideSesion() {
+    if (!this.activa || this.token || !navigator.onLine) return false;
+    try { await this.rpc("ronda_subir2", { p_token: "", p_docs: [] }); return false; }
+    catch (e) { return e.status !== 404 && String(e.message).includes("sesion vencida"); }
+  },
   link() { return `${location.origin}${location.pathname}#centro=${this.clave}`; },
 
   /* ---------- Alarma con la app cerrada (Web Push) ---------- */
@@ -174,9 +253,18 @@ function leerClave(texto) {
   return m ? m[1] : null;
 }
 function b64urlBytes(s) { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); }
-function lsGet(k) { try { return localStorage.getItem("r3-"+k); } catch (e) { return null; } }
-function lsSet(k, v) { try { localStorage.setItem("r3-"+k, v); } catch (e) {} }
-function lsDel(k) { try { localStorage.removeItem("r3-"+k); } catch (e) {} }
+const LS = DEMO ? "r3demo-" : "r3-";
+function lsGet(k) { try { return localStorage.getItem(LS + k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(LS + k, v); } catch (e) {} }
+function lsDel(k) { try { localStorage.removeItem(LS + k); } catch (e) {} }
+/* Registros y ausencias llevan número de versión del servidor (_seq) para no pisarse entre celulares */
+const conVersion = (tienda) => tienda === "registros" || tienda === "ausencias";
+const SeqBorrados = {};
+function cerrarPorSesion() {
+  if (!S.user) return;
+  Sound.stop(); S.user = null; lsDel("ronda-sesion"); lsDel("ronda-token"); ui = UI0();
+  ui.loginMsg = "Por seguridad, entrá de nuevo con tu usuario."; render();
+}
 const isTyping = () => { const a = document.activeElement; return !!(a && a.matches("input,textarea,select")); };
 const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const instalada = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;

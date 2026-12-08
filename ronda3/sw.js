@@ -1,5 +1,5 @@
 /* Ronda · Gervital — funciona sin internet */
-const CACHE = "ronda3-v21";
+const CACHE = "ronda3-v22";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css", "css/fonts.css", "fonts/figtree.woff2",
   "js/util.js", "js/db.js", "js/store.js", "js/nube.js", "js/icons.js", "js/ilus.js", "js/seed.js", "js/alarm.js", "js/views.js", "js/app.js",
@@ -29,10 +29,12 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { titulo: "Ronda", cuerpo: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(d.titulo || "Ronda de medicación", {
-    body: d.cuerpo || "", tag: d.tag || "ronda", renotify: true, requireInteraction: true,
+  /* Si la app abierta ya mostró el aviso de esta misma ronda (misma etiqueta), el del servidor lo reemplaza sin volver a sonar */
+  const tag = d.tag || "ronda";
+  e.waitUntil(self.registration.getNotifications({ tag }).catch(() => []).then((ya) => self.registration.showNotification(d.titulo || "Ronda de medicación", {
+    body: d.cuerpo || "", tag, renotify: !ya.length, requireInteraction: true,
     icon: "icons/icon-192.png", badge: "icons/icon-192.png", vibrate: [300, 150, 300, 150, 600], data: { url: "./" },
-  }));
+  })));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

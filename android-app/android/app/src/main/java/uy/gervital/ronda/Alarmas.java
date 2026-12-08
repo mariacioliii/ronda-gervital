@@ -31,10 +31,11 @@ public final class Alarmas {
     }
 
     /** Reemplaza todas las alarmas por la lista nueva. */
-    static void guardarYProgramar(Context ctx, JSONArray lista) {
+    static void guardarYProgramar(Context ctx, JSONArray lista, JSONObject consulta) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         cancelarTodas(ctx, p.getInt("cantidad", 0));
-        p.edit().putString("lista", lista.toString()).putInt("cantidad", lista.length()).apply();
+        p.edit().putString("lista", lista.toString()).putInt("cantidad", lista.length())
+            .putString("consulta", consulta == null ? "" : consulta.toString()).apply();
         programar(ctx, lista);
     }
 
@@ -74,6 +75,79 @@ public final class Alarmas {
         }
     }
 
+    /** Aviso de atraso: antes de sonar pregunta al servidor si esas tomas ya se registraron desde otro celular.
+     *  Devuelve true solo si TODAS figuran registradas (o la persona figura como que no vino).
+     *  Ante cualquier duda (sin internet, error, demora) devuelve false y la alarma suena. */
+    static boolean yaRegistradas(Context ctx, String idsJson, String ausJson) throws Exception {
+        if (idsJson == null) return false;
+        JSONArray ids = new JSONArray(idsJson);
+        JSONArray aus = ausJson == null ? new JSONArray() : new JSONArray(ausJson);
+        if (ids.length() == 0) return false;
+        String guardado = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("consulta", "");
+        if (guardado.isEmpty()) return false;
+        JSONObject q = new JSONObject(guardado);
+        String url = q.optString("url", ""), key = q.optString("key", ""), clave = q.optString("clave", "");
+        if (url.isEmpty() || key.isEmpty() || clave.isEmpty()) return false;
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url + "/rest/v1/rpc/ronda_bajar").openConnection();
+        try {
+            c.setConnectTimeout(3000); c.setReadTimeout(3000);
+            c.setRequestMethod("POST"); c.setDoOutput(true);
+            c.setRequestProperty("apikey", key);
+            c.setRequestProperty("Authorization", "Bearer " + key);
+            c.setRequestProperty("Content-Type", "application/json");
+            JSONObject cuerpo = new JSONObject().put("p_clave", clave).put("p_desde", q.optLong("desde", 0));
+            try (java.io.OutputStream o = c.getOutputStream()) { o.write(cuerpo.toString().getBytes("UTF-8")); }
+            if (c.getResponseCode() != 200) return false;
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = c.getInputStream()) { byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) buf.write(b, 0, n); }
+            JSONArray filas = new JSONArray(buf.toString("UTF-8"));
+            java.util.HashSet<String> hechas = new java.util.HashSet<>(), ausentes = new java.util.HashSet<>();
+            for (int i = 0; i < filas.length(); i++) {
+                JSONObject f = filas.optJSONObject(i);
+                if (f == null) continue;
+                String tienda = f.optString("tienda", ""), id = f.optString("id", "");
+                boolean borrado = f.optBoolean("borrado", false);
+                if ("registros".equals(tienda)) {
+                    JSONObject d = f.optJSONObject("data");
+                    String estado = d == null ? "" : d.optString("estado", "");
+                    if (!borrado && ("dada".equals(estado) || "nodada".equals(estado))) hechas.add(id); else hechas.remove(id);
+                } else if ("ausencias".equals(tienda)) {
+                    if (!borrado) ausentes.add(id); else ausentes.remove(id);
+                }
+            }
+            for (int i = 0; i < ids.length(); i++) {
+                if (!hechas.contains(ids.optString(i)) && !ausentes.contains(aus.optString(i, "-"))) return false;
+            }
+            return true;
+        } finally { c.disconnect(); }
+    }
+
+    /** Respaldo: si Android no deja arrancar la alarma completa, al menos sale un aviso que suena por el canal de alarmas. */
+    static void avisoSimple(Context ctx, String titulo, String texto) {
+        try {
+            NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+            String canal = "ronda-aviso";
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(canal) == null) {
+                NotificationChannel ch = new NotificationChannel(canal, "Aviso de la ronda", NotificationManager.IMPORTANCE_HIGH);
+                ch.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM),
+                    new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+                ch.enableVibration(true);
+                ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+                nm.createNotificationChannel(ch);
+            }
+            PendingIntent ver = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+            android.app.Notification n = new androidx.core.app.NotificationCompat.Builder(ctx, canal)
+                .setSmallIcon(R.drawable.ic_stat_ronda)
+                .setContentTitle(titulo == null ? "Ronda de medicación" : titulo)
+                .setContentText(texto == null ? "" : texto)
+                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MAX)
+                .setCategory(androidx.core.app.NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
+                .setContentIntent(ver).setAutoCancel(true).build();
+            nm.notify(4243, n);
+        } catch (Exception e) { /* sin permiso de notificaciones: no hay más que hacer */ }
+    }
+
     /** Si ya se registró la ronda, la alarma pospuesta no tiene que sonar. */
     static void cancelarPospuesta(Context ctx) {
         Intent it = new Intent(ctx, AlarmaReceiver.class);
@@ -103,7 +177,7 @@ public final class Alarmas {
 
     private static void cancelarTodas(Context ctx, int cantidad) {
         AlarmManager am = ctx.getSystemService(AlarmManager.class);
-        for (int i = 0; i < Math.max(cantidad, 60); i++) {
+        for (int i = 0; i < Math.max(cantidad, 120); i++) {
             PendingIntent pi = disparo(ctx, i, null, PendingIntent.FLAG_NO_CREATE);
             if (pi != null) { am.cancel(pi); pi.cancel(); }
         }
@@ -117,6 +191,9 @@ public final class Alarmas {
             it.putExtra("title", a.optString("title", "Ronda de medicación"));
             it.putExtra("body", a.optString("body", ""));
             it.putExtra("hora", a.optString("hora", ""));
+            it.putExtra("kind", a.optString("kind", "ronda"));
+            if (a.has("ids")) it.putExtra("ids", String.valueOf(a.optJSONArray("ids")));
+            if (a.has("aus")) it.putExtra("aus", String.valueOf(a.optJSONArray("aus")));
         }
         return PendingIntent.getBroadcast(ctx, 1000 + i, it, flag | PendingIntent.FLAG_IMMUTABLE);
     }

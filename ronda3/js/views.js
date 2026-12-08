@@ -61,7 +61,7 @@ function vShell(content) {
       <div class="reloj js-reloj ${demo ? "demo" : ""}"><span class="js-hora">${nowHM()}</span></div>
     </aside>
     <div class="wrap">
-      <main class="page ${ui.tab === "hoy" && !ui.sub ? "" : "narrow"}" id="main">${content}</main>
+      <main class="page ${ui.tab === "hoy" && !ui.sub ? "" : "narrow"}" id="main">${vDemoBar()}${content}</main>
     </div>
     <nav class="tabs" aria-label="Secciones">${[...TABS, { id: "mas", t: "Perfil", i: "user" }].map((t) => `${tabBtn(t, "tab")}<span class="ico">${ic(t.i)}${t.id === "hoy" && pend ? `<span class="badge ${bump ? "bump" : ""}">${pend}</span>` : ""}</span>${t.t}</button>`).join("")}</nav>
   </div>`;
@@ -92,22 +92,34 @@ function vHoy() {
   if (!S.personas.some((p) => p.activo !== false)) return vSinPersonas();
   const rondas = rondasDe(iso);
   const min = nowMin();
-  const top = `${vDemoBar()}<header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(iso))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div></header>`;
+  const top = `<header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(iso))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div></header>`;
   if (!rondas.length) return `<div class="hoy">${top}<div class="vacio">${ILU.libre()}<h3>Hoy no hay medicación</h3><p>Ninguna de las personas que vienen hoy tiene tomas. Las rondas aparecen solas según los horarios de cada una.</p></div>${vNoVinieron(iso)}</div>`;
   return vHoyAgenda(rondas, min, top + vHero(rondas, min), iso);
 }
 
-/* Si alguien dejó puesto el reloj de demostración, se avisa arriba de todo: con otra hora las alarmas no sirven */
+/* La demostración se ve siempre como demostración: franja arriba en todas las pantallas */
 function vDemoBar() {
-  if (!Clock.offsetMin) return "";
-  return `<div class="demo-bar" role="status"><span class="grow">Reloj de demostración: ${nowHM()}. No es la hora real.</span><button data-act="demoHora" data-h="">Volver a la hora real</button></div>`;
+  if (!DEMO) return "";
+  return `<div class="demo-bar" role="status"><span class="grow"><b>Demostración</b> · datos de ejemplo${S.cfg.demoOffset ? ` · reloj en ${nowHM()}` : ""}</span><button data-act="demoSalir">Salir</button></div>`;
 }
+/* Tomas con dos registros distintos (dos celulares sin verse): se avisa arriba de Hoy hasta que alguien las revise */
+function vConflictos() {
+  const n = enConflicto().length; if (!n) return "";
+  return `<button class="revisar" data-act="verConflictos">${ic("alert", "s")}<span class="grow"><b>${n === 1 ? "Una toma tiene dos registros distintos" : `${n} tomas tienen dos registros distintos`}</b><small>Tocá para revisar cuál vale</small></span>${ic("chevR", "s")}</button>`;
+}
+/* Quién está registrando: en un celular compartido puede haber quedado abierta la sesión de otra persona */
+function vQuien() { return DEMO || !S.user ? "" : `<p class="quien-reg">Registra <b>${esc(S.user.nombre)}</b><button class="link small" data-act="logout">No soy yo</button></p>`; }
 /* Una ronda está atrasada cuando alguna de sus tomas pasó el margen (30 min por defecto) */
 const rondaTarde = (r) => r.items.some((t) => { const e = estado(t); return e === "atrasada" || e === "sinreg"; });
 /* Si hoy cambiaron el horario de un remedio que ya se dio, se avisa para no darlo dos veces */
 function yaDadaHoy(t) {
   if (t.fecha !== today()) return null;
-  for (const r of S.reg.values()) if (r.fecha === t.fecha && r.medId === t.m.id && r.id !== t.id && r.estado === "dada" && !(t.m.horas || []).includes(r.hora)) return r;
+  const horas = horasEl(t.m, t.fecha), nombre = sinTildes(t.m.nombre);
+  for (const r of S.reg.values()) {
+    if (r.fecha !== t.fecha || r.id === t.id || r.estado !== "dada" || r.pid !== t.p.id) continue;
+    /* el mismo remedio a una hora que hoy ya no está en su horario, o el mismo remedio cargado de nuevo (lo quitaron y lo volvieron a agregar) */
+    if (r.medId === t.m.id ? !horas.includes(r.hora) : sinTildes(r.medNombre || "") === nombre && !S.meds.some((m) => m.id === r.medId && m.activo !== false)) return r;
+  }
   return null;
 }
 
@@ -127,11 +139,13 @@ function vHero(rondas, min) {
   if (!r) return `<div class="prox-card listo"><span class="prox-ilu">${ILU.listo("oscuro")}</span><span class="prox-k">Hoy</span><b class="prox-t">Todo registrado</b><span class="prox-n">No quedan tomas pendientes.</span></div>`;
   const nombres = [...new Set(r.items.filter((t) => estado(t) !== "ausente" && abiertaT(t)).map((t) => primerNombre(t.p.nombre)))];
   const quien = nombres.length > 1 ? nombres.slice(0, -1).join(", ") + " y " + nombres[nombres.length - 1] : nombres[0] || "";
+  const hace = r === atr && mins(r.hora) < min ? `Hace ${durTxt(min - mins(r.hora))}` : "";
   return `<button class="prox-card ${r === atr ? "tarde" : ""}" data-act="irRonda" data-h="${r.hora}">
     ${r === atr ? "" : vCapsulas()}
     <span class="prox-k">${r === atr ? "Ronda atrasada" : "Próxima ronda"}</span>
     <b class="prox-t num">${r.hora}</b>
     <span class="prox-n">${esc(quien)}</span>
+    ${hace ? `<span class="prox-hace">${hace}</span>` : ""}
   </button>`;
 }
 
@@ -159,7 +173,7 @@ function vHoyAgenda(rondas, min, top, iso) {
       ${abierta ? `<div class="pcs">${agrupar(vis).map((g, i) => vPaciente(g, st, i)).join("")}</div>` : ""}
     </section>`;
   }).join("")}</div>`;
-  return `<div class="hoy">${h}${vInvitaAvisos()}${vNoVinieron(iso)}</div>`;
+  return `<div class="hoy">${h}${vInvitaAvisos()}${vNoVinieron(iso)}</div>`.replace('<div class="agenda">', vConflictos() + '<div class="agenda">');
 }
 
 /* Tarjeta de una persona en una ronda: quién es, qué toma y las acciones Otra · No vino · Se la di (a la derecha) */
@@ -179,8 +193,14 @@ function vPaciente(g, st, i) {
     const ya = abiertaT(t) ? yaDadaHoy(t) : null;
     if (ya) tag += `<span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>`;
     const hecho = e === "dada" || e === "nodada";
-    const fin = hecho ? `<span class="md-st ${e}">${ic(e === "dada" ? "check" : "nodio", "s")}${e === "dada" ? "La tomó " + esc(t.r?.horaReal || "") : "No la tomó"} · ${esc(primerNombre(staffNombre(t.r?.por)))}</span><span class="md-edit">Corregir</span>` : tag;
-    return `<li class="${hecho ? "hecho " + e : ""}"><button class="md" data-act="sheet" data-s="${hecho ? "editreg" : "otra"}" data-id="${t.id}" data-ids="${t.id}"><span class="md-c ${e}" aria-hidden="true">${e === "dada" ? ic("check", "s") : e === "nodada" ? ic("x", "s") : ""}</span><span class="md-b"><span class="md-n"><b>${esc(t.m.nombre)}</b>${t.m.dosis ? ` <span>${esc(t.m.dosis)}</span>` : ""}</span>${t.m.indicacion ? `<span class="md-i">${esc(t.m.indicacion)}</span>` : ""}${fin ? `<span class="md-f">${fin}</span>` : ""}</span></button></li>`;
+    const conf = !!t.r?.conflicto?.length;
+    const fin = hecho ? `<span class="md-st ${e}">${ic(e === "dada" ? "check" : "nodio", "s")}${e === "dada" ? "La tomó " + esc(t.r?.horaReal || "") : "No la tomó"} · ${esc(primerNombre(staffNombre(t.r?.por)))}</span>${conf ? `<span class="tg bad">Dos registros</span>` : ""}<span class="md-edit">${conf ? "Revisar" : "Corregir"}</span>` : tag;
+    const cuerpo = `<span class="md-b"><span class="md-n"><b>${esc(t.m.nombre)}</b>${t.m.dosis ? ` <span>${esc(t.m.dosis)}</span>` : ""}</span>${t.m.indicacion ? `<span class="md-i">${esc(t.m.indicacion)}</span>` : ""}${fin ? `<span class="md-f">${fin}</span>` : ""}</span>`;
+    /* Un remedio registrado se toca para corregirlo. Uno pendiente solo se toca cuando hay varios (para registrar ese solo);
+       si es el único, las acciones son los tres botones de abajo. Nunca queda registrado sin confirmar. */
+    if (hecho) return `<li class="hecho ${e}"><button class="md" data-act="sheet" data-s="editreg" data-id="${t.id}">${cuerpo}</button></li>`;
+    if (pend.length > 1 && !temprano) return `<li><button class="md" data-act="sheet" data-s="otra" data-id="${t.id}" data-ids="${t.id}" aria-label="${esc(t.m.nombre)}: registrar solo este">${cuerpo}<span class="md-go" aria-hidden="true">${ic("chevR", "s")}</span></button></li>`;
+    return `<li><div class="md">${cuerpo}</div></li>`;
   }).join("");
   const nota = p.notas ? `<span class="pc-nota">${esc(p.notas)}</span>` : "";
   const acts = !pend.length ? "" : temprano
@@ -278,7 +298,7 @@ function vFicha() {
       <button class="iconbtn close" data-act="closeFicha" aria-label="Cerrar">${ic("x")}</button></div>
     <div class="db">
       ${p.notas ? `<div class="kv"><span>A tener en cuenta</span><div>${esc(p.notas)}</div></div>` : ""}
-      <div class="kv"><span>Medicación</span>${ms.length ? ms.map((m) => `<div class="dmed"><div class="grow"><b>${esc(m.nombre)}</b> <span class="muted">${esc(m.dosis || "")}</span>${m.indicacion ? `<div class="faint small">${esc(m.indicacion)}</div>` : ""}</div><div class="num" style="font-weight:700;text-align:right">${m.horas.join("<br>")}</div></div>`).join("") : `<div class="muted">Sin medicación cargada.</div>`}</div>
+      <div class="kv"><span>Medicación</span>${ms.length ? ms.map((m) => `<div class="dmed"><div class="grow"><b>${esc(m.nombre)}</b> <span class="muted">${esc(m.dosis || "")}</span>${m.indicacion ? `<div class="faint small">${esc(m.indicacion)}</div>` : ""}</div><div class="num" style="font-weight:700;text-align:right">${(() => { const hoy = horasEl(m, iso); return hoy.join() === m.horas.join() ? m.horas.join("<br>") : `${hoy.join("<br>")}<div class="faint xs" style="font-weight:500">Desde mañana: ${m.horas.join(", ")}</div>`; })()}</div></div>`).join("") : `<div class="muted">Sin medicación cargada.</div>`}</div>
       ${ult.length ? `<div class="kv"><span>Últimas tomas</span>${ult.map((r) => `<div class="row ult" style="padding:7px 0"><span class="grow">${esc(r.medNombre || "")}${r.estado === "nodada" ? ` <span class="ult-no">· No la tomó</span>` : ""}</span><span class="faint xs num">${esc(fechaCorta(r.fecha))} ${esc(r.horaReal || r.hora)}</span></div>`).join("")}</div>` : ""}
       <div class="dacts">
         <button class="btn sec" data-act="editarPersona" data-pid="${p.id}">${ic("edit", "s")} Editar</button>
@@ -322,7 +342,9 @@ function vHistorial() {
   const cuenta = (e) => items.filter((x) => x.e === e).length;
   const dadas = cuenta("dada"), no = cuenta("nodada"), sr = cuenta("sinreg");
   const tot = dadas + no + sr;
-  if (H.estado) items = items.filter((x) => x.e === H.estado);
+  const nConf = items.filter((x) => x.r?.conflicto?.length).length;
+  if (H.estado === "conflicto") items = items.filter((x) => x.r?.conflicto?.length);
+  else if (H.estado) items = items.filter((x) => x.e === H.estado);
   const fechas = [...new Set(items.map((x) => x.fecha))].sort().reverse();
   const personasOpt = S.personas.map((p) => `<option value="${p.id}" ${H.pid === p.id ? "selected" : ""}>${esc(p.nombre)}</option>`).join("");
   return `
@@ -331,7 +353,7 @@ function vHistorial() {
       <div class="seg" role="group" aria-label="Período">${[["hoy", "Hoy"], ["7", "7 días"], ["30", "30 días"]].map(([v, t]) => `<button data-act="hf" data-k="rango" data-v="${v}" aria-pressed="${H.rango === v}">${t}</button>`).join("")}</div>
       <select data-hf="pid" aria-label="Persona"><option value="">Todas las personas</option>${personasOpt}</select>
     </div>
-    <div class="dpills" role="group" aria-label="Estado">${[["", "Todas"], ["dada", "Tomadas"], ["nodada", "No tomadas"], ["sinreg", "Sin registrar"], ["ausencia", "No vino"]].map(([v, t]) => `<button data-act="hf" data-k="estado" data-v="${v}" aria-pressed="${H.estado === v}">${t}</button>`).join("")}</div>
+    <div class="dpills" role="group" aria-label="Estado">${[["", "Todas"], ...(nConf || H.estado === "conflicto" ? [["conflicto", `Para revisar · ${nConf}`]] : []), ["dada", "Tomadas"], ["nodada", "No tomadas"], ["sinreg", "Sin registrar"], ["ausencia", "No vino"]].map(([v, t]) => `<button data-act="hf" data-k="estado" data-v="${v}" aria-pressed="${H.estado === v}">${t}</button>`).join("")}</div>
     <div class="resumen" ${tot ? "" : "hidden"}>
       <div class="ok"><b>${dadas}</b><span>Tomadas</span></div>
       <div class="no ${no ? "" : "cero"}"><b>${no}</b><span>No tomadas</span></div>
@@ -343,7 +365,7 @@ function vHistorial() {
       return `<div class="hdia"><h2 class="h3">${esc(fechaRel(f))}</h2><span class="faint small">${f === today() ? esc(fechaLarga(f)) : ""}</span></div>
       <div class="list">${del.map((x) => x.e === "ausencia"
         ? `<div class="hrow"><span class="hh">—</span><span><b>${esc(x.p.nombre)}</b><div class="x">${x.a.motivo ? esc(x.a.motivo) + " · " : ""}marcó ${esc(primerNombre(staffNombre(x.a.por)))}</div></span><span class="st ausencia">No vino</span></div>`
-        : `<button class="hrow" data-act="sheet" data-s="editreg" data-id="${x.id}"><span class="hh">${esc(x.hora)}${x.r?.horaReal && x.r.horaReal !== x.hora ? `<small>a las ${esc(x.r.horaReal)}</small>` : ""}</span><span><b>${esc(x.p.nombre)}</b><div class="x">${esc(x.m.nombre)} ${esc(x.m.dosis || "")}${x.r?.por ? ` · ${esc(primerNombre(staffNombre(x.r.por)))}` : ""}${x.r?.motivo ? ` · ${esc(x.r.motivo)}` : ""}${x.r?.ediciones?.length ? " · corregida" : ""}</div></span><span class="st ${x.e}">${ESTADO_TXT[x.e]}</span></button>`).join("")}</div>`;
+        : `<button class="hrow" data-act="sheet" data-s="editreg" data-id="${x.id}"><span class="hh">${esc(x.hora)}${x.r?.horaReal && x.r.horaReal !== x.hora ? `<small>a las ${esc(x.r.horaReal)}</small>` : ""}</span><span><b>${esc(x.p.nombre)}</b><div class="x">${esc(x.m.nombre)} ${esc(x.m.dosis || "")}${x.r?.por ? ` · ${esc(primerNombre(staffNombre(x.r.por)))}` : ""}${x.r?.motivo ? ` · ${esc(x.r.motivo)}` : ""}${x.r?.ediciones?.length ? " · corregida" : ""}</div></span>${x.r?.conflicto?.length ? `<span class="st conflicto">Dos registros</span>` : `<span class="st ${x.e}">${ESTADO_TXT[x.e]}</span>`}</button>`).join("")}</div>`;
     }).join("") : `<div class="empty">${ILU.historial()}<h3>No hay registros en este período</h3><p>Cuando registren tomas en Hoy, van a aparecer acá.</p></div>`}`;
 }
 
@@ -367,7 +389,7 @@ function vMas() {
       ${li("sheet", "edit", "Tamaño de letra", LETRAS.find((l) => l.v === letraActual()).t, 'data-s="letra"')}
       ${li("sheet", "key", "Cambiar mi contraseña", "", 'data-s="pin"')}
     </div></div>
-    <button class="btn line block" data-act="logout">${ic("logout", "s")} Cerrar sesión</button>
+    <button class="btn line block" data-act="logout">${ic("logout", "s")} ${DEMO ? "Salir de la demostración" : "Cerrar sesión"}</button>
     <p class="faint xs" style="text-align:center;margin-top:20px">Ronda 4.2 · Gervital${Nube.estado === "sinred" ? " · sin internet, se guarda y sube después" : ""}</p>`;
 }
 
@@ -407,10 +429,15 @@ function vAjustes() {
       ${step("limite", "Sin registrar", "Desde cuándo una toma que no se registró queda así en el historial.", 15, 60, 300, durTxt)}
 
     </div><p class="faint xs" style="margin:8px 4px 0">Conviene validar estos tiempos con enfermería.</p></div>
-    <div class="grupo"><span class="eyebrow">Presentación</span><div class="card pad">
-      <div class="row top"><div class="grow"><b>Reloj de demostración</b><div class="muted small">Para mostrar la app en otro horario. Las alarmas y los estados siguen esta hora. Mientras esté puesto, Hoy lo avisa arriba.</div></div></div>
-      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">${["09:00", "12:55", "13:40", "16:00"].map((h) => `<button class="btn line xs" data-act="demoHora" data-h="${h}">${h}</button>`).join("")}${Clock.offsetMin ? `<button class="btn sol xs" data-act="demoHora" data-h="">Volver a la hora real</button>` : ""}</div>
-    </div></div>
+    ${DEMO ? `<div class="grupo"><span class="eyebrow">Demostración</span><div class="card pad">
+      <div class="row top"><div class="grow"><b>Reloj de la demostración</b><div class="muted small">Para mostrar la app en otro horario. Solo cambia acá adentro: los datos y las alarmas reales no se tocan.</div></div></div>
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">${["08:58", "09:00", "09:40", "12:55", "16:00"].map((h) => `<button class="btn line xs" data-act="demoHora" data-h="${h}">${h}</button>`).join("")}${S.cfg.demoOffset ? `<button class="btn sol xs" data-act="demoHora" data-h="">Hora real</button>` : ""}</div>
+      <hr class="divider">
+      <div class="row top"><div class="grow"><b>Empezar de nuevo</b><div class="muted small">Borra lo que registraste en la demostración y vuelve a cargar los datos de ejemplo.</div></div><button class="btn line sm" data-act="demoReiniciar">Reiniciar</button></div>
+    </div></div>` : `<div class="grupo"><span class="eyebrow">Presentación</span><div class="card pad">
+      <div class="row top"><div class="grow"><b>Demostración</b><div class="muted small">Abre Ronda con personas y medicación de ejemplo, en un espacio aparte. No cambia los datos de Gervital ni manda avisos al equipo.</div></div></div>
+      <button class="btn line sm" style="margin-top:12px" data-act="demoAbrir">Abrir la demostración</button>
+    </div></div>`}
 ` : ""}`;
 }
 
@@ -443,6 +470,13 @@ function vImportar() {
 }
 
 /* ---------- Hojas ---------- */
+/* Un registro dicho en palabras: «La tomó 09:05», «No la tomó, se negó a tomarla», «Quitó el registro» */
+function vHuella(v, largo) {
+  if (v.borrado || v.estado === "anulada") return "Quitó el registro";
+  if (v.estado === "dada") return `La tomó${v.horaReal ? (largo ? " a las " : " ") + v.horaReal : ""}`;
+  if (v.estado === "nodada") return `No la tomó${v.motivo ? ", " + v.motivo.toLowerCase() : ""}`;
+  return ESTADO_TXT[v.estado] || v.estado || "";
+}
 function tomaPorId(id) {
   const [fecha, medId, hora] = id.split("|");
   const m = S.meds.find((x) => x.id === medId);
@@ -464,6 +498,7 @@ function vSheet() {
       const dI = `data-ids="${ids.join(",")}" data-id="${T.id}"`;
       title = T.p.nombre; sub = `Ronda de las ${T.hora} · ${pas}`;
       body = `<div class="opts">
+        ${ids.length === 1 && agrupar(tomasDe(T.fecha).filter((x) => x.hora === T.hora && x.p.id === T.p.id && abiertaT(x)))[0]?.tomas.length > 1 ? `<button class="opt" data-act="dar" data-id="${T.id}">${ic("check")}<span class="grow">Se la di<small>Solo este remedio</small></span>${ic("chevR", "s")}</button>` : ""}
         <button class="opt" data-act="sheet" data-s="nodio" ${dI}>${ic("nodio")}<span class="grow">No ${ids.length > 1 ? "las" : "la"} tomó<small>Se negó, estaba descansando, no había…</small></span>${ic("chevR", "s")}</button>
         <button class="opt" data-act="sheet" data-s="cuando" ${dI}>${ic("clock")}<span class="grow">Se ${ids.length > 1 ? "las" : "la"} di a otra hora</span>${ic("chevR", "s")}</button>
         ${T.fecha === today() && estado(T) !== "sinreg" ? `<div class="eyebrow">Recordarme en</div>
@@ -476,31 +511,31 @@ function vSheet() {
       if (sh.tipo === "novino") {
         const P = persona(sh.pid);
         title = `¿${primerNombre(P.nombre)} no vino hoy?`; sub = "Sus tomas de hoy quedan anotadas como «No vino».";
-        body = `<div class="conf no">${avatar(P)}<b>${esc(P.nombre)}</b></div>`;
+        body = `<div class="conf no">${avatar(P)}<b>${esc(P.nombre)}</b></div>${vQuien()}`;
         acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="ausencia" data-pid="${P.id}" data-ok="1">${ic("check", "s")} Confirmar</button>`;
       } else {
         const Ts = sh.ids.map(tomaPorId);
-        title = `¿${primerNombre(T.p.nombre)} ${Ts.length > 1 ? "tomó todo" : "la tomó"}?`; sub = `Queda anotado a las ${nowHM()}.`;
-        body = `<div class="conf">${avatar(T.p)}<b>${esc(T.p.nombre)}</b></div><ul class="conf-l">${Ts.map((x) => { const ya = yaDadaHoy(x); return `<li><b>${esc(x.m.nombre)}</b>${x.m.dosis ? ` ${esc(x.m.dosis)}` : ""}${ya ? ` <span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>` : ""}</li>`; }).join("")}</ul>`;
+        title = `¿${primerNombre(T.p.nombre)} ${Ts.length > 1 ? "tomó todo" : "la tomó"}?`; sub = `Ronda de las ${T.hora}. Queda anotado a las ${nowHM()}.`;
+        body = `<div class="conf">${avatar(T.p)}<b>${esc(T.p.nombre)}</b></div><ul class="conf-l">${Ts.map((x) => { const ya = yaDadaHoy(x); return `<li><b>${esc(x.m.nombre)}</b>${x.m.dosis ? ` ${esc(x.m.dosis)}` : ""}${ya ? ` <span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>` : ""}</li>`; }).join("")}</ul>${vQuien()}`;
         acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="darTodasOk">${ic("check", "s")} Confirmar</button>`;
       }
       break;
     }
     case "nodio":
-      title = "¿Por qué no la tomó?"; sub = sh.ids && sh.ids.length > 1 ? `${primerNombre(T.p.nombre)} · ${plural(sh.ids.length, "medicamento")}` : tname;
+      title = "¿Por qué no la tomó?"; sub = `${sh.ids && sh.ids.length > 1 ? `${primerNombre(T.p.nombre)} · ${plural(sh.ids.length, "medicamento")}` : tname} · ronda de las ${T.hora}`;
       body = `<div class="opts">${MOTIVOS.map((m) => `<button class="opt" data-act="fSet" data-k="motivo" data-v="${esc(m)}" aria-pressed="${f.motivo === m}"><span class="grow">${esc(m)}</span>${f.motivo === m ? ic("check") : ""}</button>`).join("")}</div>
-        <label class="field" style="margin:14px 0 0"><span>Nota (opcional)</span><input type="text" data-f="nota" value="${esc(f.nota || "")}" placeholder="Ej.: se la ofrecimos dos veces"></label>`;
+        <label class="field" style="margin:14px 0 0"><span>Nota (opcional)</span><input type="text" data-f="nota" value="${esc(f.nota || "")}" placeholder="Ej.: se la ofrecimos dos veces"></label>${vQuien()}`;
       acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="guardarNodio" data-id="${T.id}" ${f.motivo ? "" : "disabled"}>Guardar</button>`;
       break;
     case "cuando": {
-      title = "¿A qué hora se la diste?"; sub = sh.ids && sh.ids.length > 1 ? `${primerNombre(T.p.nombre)} · ${plural(sh.ids.length, "medicamento")}` : tname;
+      title = "¿A qué hora se la diste?"; sub = `${sh.ids && sh.ids.length > 1 ? `${primerNombre(T.p.nombre)} · ${plural(sh.ids.length, "medicamento")}` : tname} · ronda de las ${T.hora}`;
       const ahora = nowHM();
       const esHoy = T.fecha === today();
       body = `<div class="timepick">
           ${esHoy ? `<button class="opt" data-act="fSet" data-k="horaReal" data-v="${ahora}" aria-pressed="${f.horaReal === ahora}"><span class="grow">Recién<small class="num">${ahora}</small></span></button>` : ""}
           <button class="opt" data-act="fSet" data-k="horaReal" data-v="${T.hora}" aria-pressed="${f.horaReal === T.hora}"><span class="grow">A la hora indicada<small class="num">${T.hora}</small></span></button>
         </div>
-        <label class="field" style="margin:14px 0 0"><span>Otra hora</span><input type="time" data-f="horaReal" value="${esc(f.horaReal || "")}"></label>`;
+        <label class="field" style="margin:14px 0 0"><span>Otra hora</span><input type="time" data-f="horaReal" value="${esc(f.horaReal || "")}"></label>${vQuien()}`;
       acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="guardarCuando" data-id="${T.id}" ${f.horaReal ? "" : "disabled"}>${ic("check")} Guardar</button>`;
       break;
     }
@@ -513,8 +548,17 @@ function vSheet() {
         ${f.estado === "dada" ? `<label class="field"><span>Hora en que se dio</span><input type="time" data-f="horaReal" value="${esc(f.horaReal || "")}"></label>` : ""}
         ${f.estado === "nodada" ? `<label class="field"><span>Motivo</span><select data-f="motivo"><option value="">Elegí un motivo</option>${MOTIVOS.map((m) => `<option ${f.motivo === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>` : ""}
         <label class="field"><span>Nota (opcional)</span><input type="text" data-f="nota" value="${esc(f.nota || "")}"></label>
-        ${T.r ? `<div class="audit">Registrada por <b>${esc(staffNombre(T.r.por))}</b>${T.r.ts ? ` el ${esc(tsTexto(T.r.ts))}` : ""}.${ed.map((x) => `<br>Corregida por <b>${esc(staffNombre(x.por))}</b> el ${esc(tsTexto(x.ts))} (antes: ${esc(ESTADO_TXT[x.antes.estado] || x.antes.estado)}${x.antes.horaReal ? " " + esc(x.antes.horaReal) : ""}${x.antes.motivo ? ", " + esc(x.antes.motivo) : ""}).`).join("")}</div>` : `<div class="audit">${e === "sinreg" ? "Esta toma quedó sin registrar. Si sabés qué pasó, completalo ahora: va a quedar anotado que lo registraste más tarde." : "Todavía no se registró."}</div>`}`;
-      acts = `${T.r && T.fecha === today() ? `<button class="btn danger" data-act="borrarReg" data-id="${T.id}">${ic("undo", "s")} Quitar registro</button>` : `<button class="btn line" data-act="closeSheet">Cancelar</button>`}<button class="btn" data-act="guardarEdit" data-id="${T.id}">Guardar</button>`;
+        ${esFinal(T.r) || ed.length ? `<div class="audit">${T.r.estado === "anulada" ? "El registro de esta toma se quitó." : `Registrada por <b>${esc(staffNombre(T.r.por))}</b>${T.r.ts ? ` el ${esc(tsTexto(T.r.ts))}` : ""}.`}${ed.map((x) => `<br>${x.accion === "anulada" ? "Registro quitado" : x.accion === "conflicto" ? "Revisada (había dos registros)" : "Corregida"} por <b>${esc(staffNombre(x.por))}</b> el ${esc(tsTexto(x.ts))} (antes: ${esc(vHuella(x.antes))}${(x.descartado || []).filter((v) => v.por !== x.antes.por || v.horaReal !== x.antes.horaReal).map((v) => `; se descartó: ${esc(vHuella(v))}`).join("")}).`).join("")}</div>` : `<div class="audit">${e === "sinreg" ? "Esta toma quedó sin registrar. Si sabés qué pasó, completalo ahora: va a quedar anotado que lo registraste más tarde." : "Todavía no se registró."}</div>`}${vQuien()}`;
+      acts = `${esFinal(T.r) && T.fecha === today() ? `<button class="btn danger" data-act="borrarReg" data-id="${T.id}">${ic("undo", "s")} Quitar registro</button>` : `<button class="btn line" data-act="closeSheet">Cancelar</button>`}<button class="btn" data-act="guardarEdit" data-id="${T.id}">Guardar</button>`;
+      break;
+    }
+    case "conflicto": {
+      const r = T.r; const vs = [{ i: -1, v: r }, ...(r.conflicto || []).map((v, i) => ({ i, v }))];
+      title = "Esta toma tiene dos registros"; sub = `${tname} · ${fechaRel(T.fecha)}, ronda de las ${T.hora}`;
+      body = `<p class="muted" style="margin:0 0 14px">Dos personas la registraron sin ver lo que había anotado la otra. Ronda no sabe cuál es el correcto: elegí el que vale. El otro queda guardado en la historia de esta toma.</p>
+        <div class="versiones">${vs.map(({ i, v }) => `<div class="ver"><span class="grow"><b>${esc(vHuella(v, true))}</b><small>${esc(staffNombre(v.por))}${v.tsCel || v.ts ? ` · anotado el ${esc(tsTexto(v.tsCel || v.ts))}` : ""}</small></span><button class="btn sec sm" data-act="conflictoVale" data-id="${T.id}" data-i="${i}">Vale este</button></div>`).join("")}</div>
+        ${vs.filter(({ v }) => !v.borrado && v.estado === "dada").length > 1 ? `<div class="aviso warn" style="margin-top:14px">${ic("alert")}<div>Los dos dicen que la tomó. Si puede ser que se la hayan dado dos veces, avisá a la coordinación.</div></div>` : ""}${vQuien()}`;
+      acts = `<button class="btn line" data-act="closeSheet">Ahora no</button>`;
       break;
     }
     case "pmenu": {
@@ -541,7 +585,10 @@ function vSheet() {
         <label class="field"><span>Medicamento</span><input type="text" data-fm="nombre" value="${esc(m.nombre)}" placeholder="Ej.: Losartán"></label>
         <div class="row" style="gap:10px;flex-wrap:wrap"><label class="field grow" style="min-width:140px"><span>Dosis</span><input type="text" data-fm="dosis" value="${esc(m.dosis)}" placeholder="Ej.: 50 mg"></label>
         <label class="field grow" style="min-width:200px"><span>Indicación (opcional)</span><input type="text" data-fm="indicacion" value="${esc(m.indicacion)}" placeholder="Ej.: con el desayuno"></label></div>
-        <div class="field"><span class="flabel">${m.horas.length ? "Horarios en el centro" : "Hora en el centro"}</span>${m.horas.length ? `<div class="horas">${m.horas.map((h, i) => `<span class="hora-chip num">${h}<button data-act="medHoraDel" data-i="${i}" aria-label="Quitar ${h}">${ic("x", "s")}</button></span>`).join("")}</div>` : ""}<div class="hora-add">${vRueda(m.nuevaHora)}${m.horas.length ? `<button class="btn sec sm" data-act="medHoraAdd">${ic("plus", "s")} Sumar esta hora</button>` : `<button class="link sm" data-act="medHoraAdd">${ic("plus", "s")} Toma a otra hora también</button>`}</div><span class="hint">Deslizá las horas y los minutos.</span></div>
+        <div class="field"><span class="flabel">${m.horas.length > 1 ? "Horas en el centro" : "Hora en el centro"}</span>
+          ${m.horas.length ? `<div class="horas">${m.horas.map((h, i) => `<span class="hora-chip num ${m.sel === i ? "sel" : ""}"><button class="hc-t" data-act="medHoraSel" data-i="${i}" aria-pressed="${m.sel === i}" aria-label="${h}, tocar para cambiarla">${h}</button><button class="hc-x" data-act="medHoraDel" data-i="${i}" aria-label="Quitar ${h}">${ic("x", "s")}</button></span>`).join("")}</div>` : `<p class="hora-falta">Todavía no tiene hora.</p>`}
+          <div class="hora-add">${vRueda(m.nuevaHora)}<button class="btn ${m.horas.length && m.sel == null ? "sec" : ""} hora-ok" data-act="medHoraAdd">${ic(m.sel != null ? "check" : "plus", "s")}<span class="js-hora-btn">${m.sel != null ? "Cambiar a" : "Agregar"} las ${horaRueda(m.nuevaHora)}</span></button></div>
+          <span class="hint">${m.sel != null ? `Estás cambiando la hora de las ${m.horas[m.sel]}. Deslizá y confirmá.` : m.horas.length ? "Para cambiar una hora, tocala. Para sumar otra, deslizá y tocá Agregar." : "Deslizá las horas y los minutos, y confirmá con el botón."}</span></div>
         ${ui.medErr ? `<p class="err" role="alert">${esc(ui.medErr)}</p>` : ""}`;
       acts = `${m._nuevo ? `<button class="btn line" data-act="closeSheet">Cancelar</button>` : `<button class="btn danger" data-act="medQuitar">${ic("trash", "s")} Quitar</button>`}<button class="btn" data-act="medGuardar">Listo</button>`;
       break;
@@ -552,7 +599,7 @@ function vSheet() {
       body = `
         <label class="field"><span>Nombre</span><input type="text" data-fu="nombre" value="${esc(u.nombre)}" placeholder="Ej.: Lucía Gómez"></label>
         <label class="field"><span>Usuario</span><input type="text" data-fu="usuario" value="${esc(u.usuario || "")}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Ej.: lucia"></label>
-        <label class="field"><span>${u._nuevo ? "Contraseña" : "Contraseña nueva (opcional)"}</span><input type="text" data-fu="pass" value="${esc(u.pass || "")}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${u._nuevo ? "Mínimo 4 caracteres" : "Dejala vacía para no cambiarla"}"></label>
+        <label class="field"><span>${u._nuevo ? "Contraseña" : "Contraseña nueva (opcional)"}</span><input type="text" data-fu="pass" value="${esc(u.pass || "")}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${u._nuevo ? `Mínimo ${PASS_MIN} caracteres` : "Dejala vacía para no cambiarla"}"></label>
         ${u.id === S.user.id ? "" : `<button class="switch" data-act="uToggle" data-k="admin" role="switch" aria-checked="${!!u.admin}"><span class="grow"><b>Administra</b><span>Puede crear usuarios y cambiar ajustes</span></span><span class="sw"></span></button>`}
         ${u._nuevo || u.id === S.user.id ? "" : `<button class="switch" data-act="uToggle" data-k="activo" role="switch" aria-checked="${u.activo !== false}"><span class="grow"><b>Tiene acceso</b><span>Si lo apagás, no puede entrar</span></span><span class="sw"></span></button>`}
         ${ui.uErr ? `<p class="err" role="alert">${esc(ui.uErr)}</p>` : ""}`;
@@ -569,7 +616,7 @@ function vSheet() {
     case "pin":
       title = "Cambiar mi contraseña";
       body = `<label class="field"><span>Contraseña actual</span><input type="password" data-f="actual" value="${esc(f.actual || "")}" autocomplete="current-password"></label>
-        <label class="field"><span>Contraseña nueva</span><input type="password" data-f="nuevo" value="${esc(f.nuevo || "")}" autocomplete="new-password"></label>
+        <label class="field"><span>Contraseña nueva</span><input type="password" data-f="nuevo" value="${esc(f.nuevo || "")}" autocomplete="new-password"><span class="hint">Mínimo ${PASS_MIN} caracteres.</span></label>
         ${ui.pinErr ? `<p class="err" role="alert">${esc(ui.pinErr)}</p>` : ""}`;
       acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="guardarPin" ${ui.ocupado ? "disabled" : ""}>Guardar</button>`;
       break;
@@ -696,5 +743,5 @@ function vAlarm() {
 
 function vToast() {
   if (!ui.toast) return "";
-  return `<div class="toast ${ui.toast.kind || ""}" role="status" aria-live="polite"><span class="t-ic" aria-hidden="true">${ic("check", "s")}</span><div class="grow">${esc(ui.toast.msg)}</div>${ui.toast.undo ? `<button class="btn sm" data-act="undo">${ic("undo", "s")} Deshacer</button>` : ""}</div>`;
+  return `<div class="toast ${ui.toast.kind || ""}" role="status" aria-live="polite"><span class="t-ic" aria-hidden="true">${ic(ui.toast.kind === "bad" ? "alert" : ui.toast.kind === "info" ? "info" : "check", "s")}</span><div class="grow">${esc(ui.toast.msg)}</div>${ui.toast.undo ? `<button class="btn sm" data-act="undo">${ic("undo", "s")} Deshacer</button>` : ""}</div>`;
 }

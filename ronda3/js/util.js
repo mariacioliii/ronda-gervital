@@ -1,6 +1,10 @@
 /* Ronda · Gervital — utilidades */
 "use strict";
 
+/* Demostración: se abre con ?demo en la dirección. Usa datos de ejemplo en una base aparte:
+   no toca los datos reales, no se comparte con otros celulares y no manda avisos del sistema. */
+const DEMO = (() => { try { return new URLSearchParams(location.search).has("demo"); } catch (e) { return false; } })();
+
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 

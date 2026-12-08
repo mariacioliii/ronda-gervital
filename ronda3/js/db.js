@@ -2,7 +2,7 @@
 "use strict";
 
 const DB = (() => {
-  const NAME = "gervital-ronda-3";
+  const NAME = DEMO ? "gervital-ronda-demo" : "gervital-ronda-3";
   const VER = 1;
   const STORES = ["kv", "staff", "personas", "meds", "registros", "ausencias"];
   let db = null;

@@ -1444,3 +1444,58 @@ html[data-letra="mayor"] .hrow .st { grid-column: 2; justify-self: start; }
 html[data-letra="mayor"] .pc-who { flex-wrap: wrap; }
 html[data-letra="mayor"] .timepick.tres { grid-template-columns: 1fr; }
 .dsel button { min-width: 44px; min-height: 44px; }
+
+/* ============ Revisión final (4.2): registros seguros, horarios, estados ============ */
+/* Remedios en la tarjeta: sin círculo (parecía una casilla). Solo se toca lo que hace algo, y se ve con la flecha. */
+.md-c { display: none; }
+div.md { cursor: default; }
+.md-go { flex: none; align-self: center; width: 48px; height: 48px; margin: -8px -12px -8px 0; display: grid; place-items: center; color: var(--ink-3); }
+.pc-meds li.hecho .md-f { row-gap: 6px; }
+/* «No la tomó» es un registro cerrado, no una urgencia: oscuro y neutro, con su ícono. El rojo queda para lo atrasado y lo sin registrar. */
+.md-st.nodada { color: var(--ink); }
+.pc-tag.no { background: var(--mute-bg); color: var(--ink); }
+.st.nodada { background: var(--mute-bg); color: var(--ink); }
+.st.conflicto { background: var(--bad-bg); color: var(--bad); }
+.ag.ok.conno .ag-tx { color: var(--ink); }
+.ult-no { color: var(--ink); }
+.resumen .no b { color: var(--ink); }
+/* Ronda atrasada: tarjeta blanca con la etiqueta roja; la hora manda por tamaño, no por color de fondo */
+.prox-hace { position: relative; z-index: 1; font-size: calc(15px * var(--ts)); font-weight: 600; margin-top: 6px; color: rgba(255, 255, 255, .9); }
+html:not([data-tarde]) .prox-card.tarde, html[data-tarde="d"] .prox-card.tarde { background: var(--surface); color: var(--ink); box-shadow: var(--sombra-suave); }
+html:not([data-tarde]) .prox-card.tarde .prox-k, html[data-tarde="d"] .prox-card.tarde .prox-k { justify-self: start; padding: 5px 12px; border-radius: 999px; background: var(--bad-bg); color: var(--bad); font-weight: 600; font-size: calc(14.5px * var(--ts)); }
+html:not([data-tarde]) .prox-card.tarde .prox-t, html[data-tarde="d"] .prox-card.tarde .prox-t { margin-top: 10px; }
+html:not([data-tarde]) .prox-card.tarde .prox-n, html[data-tarde="d"] .prox-card.tarde .prox-n { color: var(--ink); max-width: none; }
+html:not([data-tarde]) .prox-card.tarde .prox-hace, html[data-tarde="d"] .prox-card.tarde .prox-hace { color: var(--bad); }
+/* Alternativas para comparar (se eligen con ?tarde=a|b|c): a = roja entera, b = etiqueta sobre violeta, c = indicador lateral */
+html[data-tarde="b"] .prox-card.tarde { background: var(--uva); }
+html[data-tarde="b"] .prox-card.tarde .prox-k { justify-self: start; padding: 5px 12px; border-radius: 999px; background: #fff; color: var(--bad); font-weight: 600; font-size: calc(14.5px * var(--ts)); }
+html[data-tarde="b"] .prox-card.tarde .prox-t { margin-top: 10px; }
+html[data-tarde="c"] .prox-card.tarde { background: var(--surface); color: var(--ink); box-shadow: var(--sombra-suave); border-left: 8px solid var(--bad); border-radius: 12px 28px 28px 12px; }
+html[data-tarde="c"] .prox-card.tarde .prox-k { color: var(--bad); font-weight: 600; }
+html[data-tarde="c"] .prox-card.tarde .prox-n { color: var(--ink); max-width: none; }
+html[data-tarde="c"] .prox-card.tarde .prox-hace { color: var(--ink-2); font-weight: 500; }
+/* Aviso de tomas con dos registros */
+.revisar { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin: 0 0 16px; padding: 14px 16px; border-radius: 20px; background: var(--bad-bg); color: var(--bad); }
+.revisar b { display: block; font-weight: 600; font-size: calc(16px * var(--ts)); color: var(--ink); }
+.revisar small { display: block; font-size: calc(14.5px * var(--ts)); color: var(--ink-2); }
+.revisar .grow { flex: 1; min-width: 0; }
+.versiones { display: grid; gap: 10px; }
+.ver { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: 18px; background: var(--surface-2); }
+.ver .grow { flex: 1; min-width: 0; }
+.ver b { display: block; font-weight: 600; font-size: calc(17px * var(--ts)); }
+.ver small { display: block; margin-top: 2px; font-size: calc(14.5px * var(--ts)); color: var(--ink-2); }
+html[data-letra="mayor"] .ver { flex-direction: column; align-items: stretch; }
+/* Quién registra */
+.quien-reg { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin: 14px 0 0; font-size: calc(15px * var(--ts)); color: var(--ink-2); }
+.quien-reg b { color: var(--ink); font-weight: 600; }
+.quien-reg .link { margin: 0; min-height: 48px; }
+/* Horas del medicamento: la hora se toca para cambiarla; la rueda se confirma con el botón */
+.hora-chip { padding: 0 6px 0 0; gap: 0; }
+.hora-chip .hc-t { width: auto; height: auto; min-height: 48px; margin: 0; padding: 0 6px 0 16px; border-radius: 999px 0 0 999px; font: inherit; color: inherit; }
+.hora-chip .hc-x { width: 44px; height: 48px; margin: 0 -4px 0 0; border-radius: 50%; }
+.hora-chip.sel { background: var(--uva); color: #fff; }
+.hora-falta { margin: 0 0 8px; color: var(--ink-2); font-size: calc(15px * var(--ts)); }
+.hora-add .hora-ok { align-self: stretch; justify-content: center; min-height: 52px; }
+.demo-bar b { font-weight: 700; }
+.demo-bar { position: sticky; top: 8px; z-index: 5; }
+.toast.info, .toast.bad { border-radius: 22px; align-items: flex-start; }

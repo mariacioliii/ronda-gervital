@@ -26,6 +26,16 @@ function ahora() {
   const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
   return { iso: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute, wd };
 }
+// Horario vigente en una fecha (igual que en la app): si cambiaron la hora de un remedio que hoy ya se registró,
+// hoy sigue valiendo el horario anterior y el nuevo empieza mañana.
+// deno-lint-ignore no-explicit-any
+function horasEl(m: any, iso: string): string[] {
+  const hs = m.horarios;
+  if (!hs || !hs.length) return m.horas || [];
+  let cur = hs[0];
+  for (const h of hs) if (h.desde <= iso) cur = h;
+  return cur.horas || [];
+}
 const mins = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
 const primer = (n: string) => (n || "").trim().split(/\s+/)[0];
 const plural = (n: number, s: string, p = s + "s") => `${n} ${n === 1 ? s : p}`;
@@ -63,7 +73,7 @@ async function revisarCentro(centro: string, t: ReturnType<typeof ahora>) {
     if (d.tienda !== "meds") continue;
     const m = d.data, p = personas.get(m.pid);
     if (!p || m.activo === false || (m.dias?.length && !m.dias.includes(t.wd)) || (m.desde && t.iso < m.desde)) continue;
-    for (const h of m.horas || []) { if (!rondas.has(h)) rondas.set(h, []); rondas.get(h)!.push({ id: `${t.iso}|${m.id}|${h}`, quien: primer(p.nombre) }); }
+    for (const h of horasEl(m, t.iso)) { if (!rondas.has(h)) rondas.set(h, []); rondas.get(h)!.push({ id: `${t.iso}|${m.id}|${h}`, quien: primer(p.nombre) }); }
   }
   let enviados = 0;
   for (const [hora, tomas] of rondas) {

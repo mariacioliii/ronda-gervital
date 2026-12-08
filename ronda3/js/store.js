@@ -34,7 +34,7 @@ function persist(store, obj) {
   Nube.encolar(store, obj);
   DB.put(store, obj).catch(() => { if (!saveErr) { saveErr = true; toast("No se pudo guardar en este dispositivo. Revisá el espacio disponible.", null, "bad"); } });
 }
-function unpersist(store, id) { Nube.encolar(store, id, true); DB.del(store, id).catch(() => {}); }
+function unpersist(store, id, seq) { Nube.encolar(store, id, true, seq); DB.del(store, id).catch(() => {}); }
 
 async function loadAll() {
   const [kv, staff, personas, meds, registros, ausencias] = await Promise.all(DB.STORES.map((s) => DB.all(s)));
@@ -45,7 +45,7 @@ async function loadAll() {
   S.meds = meds;
   S.reg = new Map(registros.map((r) => [r.id, r]));
   S.aus = new Map(ausencias.map((a) => [a.id, a]));
-  Clock.offsetMin = S.cfg.demoOffset || 0;
+  Clock.offsetMin = DEMO ? diaDemo() + (S.cfg.demoOffset || 0) : 0; // fuera de la demostración, siempre la hora real
 }
 
 function saveCfg(patch) { Object.assign(S.cfg, patch); persist("kv", S.cfg); }
@@ -71,26 +71,53 @@ function setReg(id, data, opts = {}) {
   if (!opts.noUndo) undoStack.push(["reg", id, prev && clone(prev)]);
   let r;
   if (prev && opts.edit) {
-    const antes = { estado: prev.estado, horaReal: prev.horaReal, motivo: prev.motivo, nota: prev.nota, por: prev.por };
-    r = { ...prev, ...data, ediciones: [...(prev.ediciones || []), { por: S.user?.id, ts: Date.now(), antes }] };
+    r = { ...prev, ...data, ediciones: [...(prev.ediciones || []), { por: S.user?.id, ts: Date.now(), antes: huella(prev) }] };
   } else {
     r = { ...(prev || {}), ...data, id, por: data.por || S.user?.id, ts: Date.now() };
   }
   S.reg.set(id, r); persist("registros", r);
   return r;
 }
+/* Un registro cerrado (la tomó / no la tomó) no se pisa ni se borra: se corrige o se anula, y queda la huella */
+const esFinal = (r) => !!r && (r.estado === "dada" || r.estado === "nodada");
+const huella = (r) => ({ estado: r.estado, horaReal: r.horaReal, motivo: r.motivo, nota: r.nota, por: r.por });
+function anularReg(id) {
+  const prev = S.reg.get(id); if (!prev) return null;
+  undoStack = [["reg", id, clone(prev)]];
+  const r = { ...prev, estado: "anulada", posp: null, ediciones: [...(prev.ediciones || []), { por: S.user?.id, ts: Date.now(), accion: "anulada", antes: huella(prev) }] };
+  S.reg.set(id, r); persist("registros", r);
+  return r;
+}
+/* Dos celulares registraron la misma toma sin verse: el servidor guardó el primero y dejó el otro al lado (r.conflicto).
+   Una persona del equipo elige cuál vale. Lo que se descarta queda escrito en la huella del registro. */
+function resolverConflicto(id, i) {
+  const prev = S.reg.get(id); if (!prev || !prev.conflicto?.length) return null;
+  undoStack = [["reg", id, clone(prev)]];
+  const { conflicto, ...base } = prev;
+  const ed = { por: S.user?.id, ts: Date.now(), accion: "conflicto", antes: huella(prev), descartado: i < 0 ? conflicto : [huella(prev), ...conflicto.filter((_, k) => k !== i)] };
+  let r = { ...base, ediciones: [...(prev.ediciones || []), ed] };
+  if (i >= 0) {
+    const c = conflicto[i];
+    r = { ...r, estado: c.borrado ? "anulada" : c.estado, horaReal: c.horaReal ?? r.horaReal, motivo: c.motivo || "", nota: c.nota || "", por: c.por || r.por, ts: c.tsCel || c.ts || r.ts };
+  }
+  S.reg.set(id, r); persist("registros", r);
+  return r;
+}
+const enConflicto = () => [...S.reg.values()].filter((r) => r.conflicto?.length);
+
 function setAusencia(fecha, pid, on, motivo = "") {
   const id = `${fecha}|${pid}`;
   const prev = S.aus.get(id) || null;
   undoStack = [["aus", id, prev && clone(prev)]];
   if (on) { const a = { id, fecha, pid, motivo, por: S.user?.id, ts: Date.now() }; S.aus.set(id, a); persist("ausencias", a); }
-  else { S.aus.delete(id); unpersist("ausencias", id); }
+  else { S.aus.delete(id); unpersist("ausencias", id, prev?._seq); }
 }
 function undo() {
   if (!undoStack) return false;
   for (const [kind, id, prev] of undoStack.reverse()) {
     const map = kind === "reg" ? S.reg : S.aus, store = kind === "reg" ? "registros" : "ausencias";
-    if (prev) { map.set(id, prev); persist(store, prev); } else { map.delete(id); unpersist(store, id); }
+    const cur = map.get(id);
+    if (prev) { if (cur && cur._seq != null) prev._seq = cur._seq; map.set(id, prev); persist(store, prev); } else { map.delete(id); unpersist(store, id, cur?._seq); }
   }
   undoStack = null;
   return true;
@@ -105,6 +132,27 @@ const asisteEl = (p, iso) => p.activo !== false && (p.dias || []).includes(weekd
 const ausente = (iso, pid) => S.aus.has(`${iso}|${pid}`);
 const esAdmin = () => !!S.user?.admin;
 
+/* Horarios con fecha: si a un remedio le cambian la hora, las tomas de los días anteriores (y las de hoy,
+   si hoy ya se registró alguna) siguen con el horario viejo. Así una toma ya dada no reaparece como pendiente
+   y el historial no inventa tomas «sin registrar». m.horas guarda siempre el horario más nuevo. */
+function horasEl(m, iso) {
+  const hs = m.horarios;
+  if (!hs || !hs.length) return m.horas || [];
+  let cur = hs[0];
+  for (const h of hs) if (h.desde <= iso) cur = h;
+  return cur.horas || [];
+}
+function cambiarHoras(m, horas) {
+  horas = [...new Set(horas)].sort();
+  const antes = m.horas || [];
+  if (antes.join() === horas.join()) return { ...m, horas };
+  const hoy = today();
+  const hoyRegistrada = [...S.reg.values()].some((r) => r.medId === m.id && r.fecha === hoy && esFinal(r));
+  const desde = hoyRegistrada ? addDays(hoy, 1) : hoy;
+  const base = m.horarios && m.horarios.length ? m.horarios : [{ desde: m.desde || "2000-01-01", horas: antes }];
+  return { ...m, horas, horarios: [...base.filter((h) => h.desde < desde), { desde, horas }], _desdeManana: hoyRegistrada };
+}
+
 /* Todas las tomas programadas para una fecha */
 function tomasDe(iso, { incluirAusentes = false } = {}) {
   const wd = weekday(iso);
@@ -116,7 +164,7 @@ function tomasDe(iso, { incluirAusentes = false } = {}) {
     for (const m of medsDe(p.id)) {
       if (m.dias && m.dias.length && !m.dias.includes(wd)) continue;
       if (m.desde && iso < m.desde) continue;
-      for (const h of m.horas) {
+      for (const h of horasEl(m, iso)) {
         const id = `${iso}|${m.id}|${h}`;
         const r = S.reg.get(id) || null;
         if (aus && !incluirAusentes && !(r && (r.estado === "dada" || r.estado === "nodada"))) continue;
@@ -130,7 +178,7 @@ function tomasDe(iso, { incluirAusentes = false } = {}) {
 /* Estado de una toma: dada · nodada · ausente · proxima · pendiente · pospuesta · atrasada · sinreg */
 function vence(t) { return t.r?.estado === "pospuesta" && t.r.posp ? mins(t.r.posp) : mins(t.hora); }
 function estado(t, ref = { fecha: today(), min: nowMin() }) {
-  if (t.r && (t.r.estado === "dada" || t.r.estado === "nodada")) return t.r.estado;
+  if (esFinal(t.r)) return t.r.estado; // «anulada» cuenta como sin registro: la toma vuelve a estar pendiente
   if (t.aus) return "ausente";
   if (t.fecha < ref.fecha) return "sinreg";
   if (t.fecha > ref.fecha) return "proxima";

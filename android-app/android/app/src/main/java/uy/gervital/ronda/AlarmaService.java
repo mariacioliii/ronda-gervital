@@ -31,7 +31,7 @@ public class AlarmaService extends Service {
     static final int NOTIF = 4242;
     static final long TOPE_MS = 10 * 60 * 1000;
     static volatile boolean sonando = false;
-    static volatile String tituloActual = "", textoActual = "";
+    static volatile String tituloActual = "", textoActual = "", tipoActual = "ronda";
 
     private MediaPlayer player;
     private Vibrator vibrator;
@@ -67,6 +67,7 @@ public class AlarmaService extends Service {
         Alarmas.crearCanal(this);
         tituloActual = intent.getStringExtra("title") != null ? intent.getStringExtra("title") : "Ronda de medicación";
         textoActual = intent.getStringExtra("body") != null ? intent.getStringExtra("body") : "";
+        tipoActual = "atraso".equals(intent.getStringExtra("kind")) ? "atraso" : "ronda";
 
         Intent pantalla = new Intent(this, AlarmaActivity.class);
         pantalla.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);

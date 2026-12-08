@@ -98,7 +98,7 @@ let toastTimer;
 function toast(msg, undoable, kind) {
   ui.toast = { msg, undo: !!undoable, kind };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { ui.toast = null; if (!undoable) {} undoStack = undoable ? null : undoStack; renderSoft(); }, undoable ? 7000 : 4000);
+  toastTimer = setTimeout(() => { ui.toast = null; if (!undoable) {} undoStack = undoable ? null : undoStack; renderSoft(); }, undoable ? 7000 : kind ? 9000 : 4000);
   render();
 }
 /* Re-render que no pisa lo que se está escribiendo */
@@ -111,7 +111,7 @@ function renderSoft() {
 /* Tamaño de letra: lo elige cada persona en su celular */
 const LETRAS = [{ v: "normal", t: "Normal", px: 18 }, { v: "grande", t: "Grande", px: 22 }, { v: "mayor", t: "Más grande", px: 26 }];
 const letraActual = () => { const v = lsGet("ronda-letra"); return LETRAS.some((l) => l.v === v) ? v : "normal"; };
-function aplicarLetra() { document.documentElement.dataset.letra = letraActual(); }
+function aplicarLetra() { document.documentElement.dataset.letra = letraActual(); const t = new URLSearchParams(location.search).get("tarde"); document.documentElement.dataset.tarde = ["a", "b", "c", "d"].includes(t) ? t : "b"; }
 
 const goTab = (t) => { ui.tab = t; if (t === "hoy") ui.ronda = null; ui.sub = null; ui.ficha = null; ui.sheet = null; toTop(); };
 const openSheet = (s, extra = {}) => { ui.sheet = { s, ...extra }; };
@@ -123,8 +123,16 @@ function mostrarExport(nombre, contenido) { ui.form = { exp: { nombre, contenido
 function regBase(t) {
   return { fecha: t.fecha, pid: t.p.id, medId: t.m.id, hora: t.hora, pNombre: t.p.nombre, medNombre: t.m.nombre, medDosis: t.m.dosis || "" };
 }
+/* Si la toma ya quedó registrada (por otra persona o en otro celular), no se pisa: se avisa quién y cuándo */
+function yaRegistradas(ids) { return ids.map(tomaPorId).filter((t) => esFinal(t.r)); }
+function avisoYa(ya) {
+  const t = ya[0], r = t.r;
+  const que = ya.length > 1 ? `${ya.length} tomas de ${primerNombre(t.p.nombre)} ya estaban registradas` : `${t.m.nombre} de ${primerNombre(t.p.nombre)} ya estaba registrada`;
+  return `${que} por ${primerNombre(staffNombre(r.por))}${r.estado === "dada" && r.horaReal ? ` a las ${r.horaReal}` : ""}. No se cambió nada. Para cambiarla, tocá «Corregir».`;
+}
 function darToma(id, horaReal, join) {
   const t = tomaPorId(id);
+  if (esFinal(t.r)) return null;
   const tardio = t.fecha < today() || (t.fecha === today() && minutosTarde(t) > S.cfg.limite);
   setReg(id, { ...regBase(t), estado: "dada", horaReal: horaReal || nowHM(), motivo: "", posp: null, tardio }, { join });
   return t;
@@ -165,20 +173,25 @@ const A = {
     const nombre = (f.nombre || "").trim(), usuario = (f.usuario || "").trim().toLowerCase(), pass = f.pass || "";
     if (!nombre || !usuario || !pass) { ui.loginErr = "Completá los tres datos."; return; }
     if (!/^[a-z0-9._-]{3,}$/.test(usuario)) { ui.loginErr = "El usuario va sin espacios ni tildes (mínimo 3 letras)."; return; }
-    if (pass.length < 4) { ui.loginErr = "La contraseña tiene que tener al menos 4 caracteres."; return; }
+    if (pass.length < PASS_MIN) { ui.loginErr = `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.`; return; }
     ui.ocupado = true; ui.loginErr = null; render();
     try {
       const u = { id: uid("u-"), nombre, usuario, rol: "", admin: true, activo: true, creado: Date.now() };
       saveStaff(u);
       saveCfg({ inicio: today(), responsableHabitual: null });
       await Nube.primerAdmin(usuario, pass, u.id);
-      iniciarSesion(u);
+      try { await Nube.entrar(usuario, pass); } catch (e) {} // abre la sesión segura (token) desde el primer momento
+      iniciarSesion(staffById(u.id) || u);
     } catch (e) {
       ui.loginErr = String(e.message).includes("ya hay") ? "Ya existe una cuenta. Entrá con tu usuario." : "No se pudo crear. Revisá la conexión y probá de nuevo.";
       if (String(e.message).includes("ya hay")) { ui.modo = "login"; await DB.clearAll(); Nube.salir(); await loadAll(); }
     } finally { ui.ocupado = false; }
   },
-  logout() { Sound.stop(); S.user = null; lsDel("ronda-sesion"); ui = UI0(); },
+  logout() { if (DEMO) return A.demoSalir(); Sound.stop(); S.user = null; lsDel("ronda-sesion"); Nube.cerrarSesion(); ui = UI0(); },
+  /* Demostración */
+  demoSalir() { location.href = location.pathname; },
+  demoAbrir() { location.href = location.pathname + "?demo=1"; },
+  async demoReiniciar() { await DB.clearAll(); for (const k of Object.keys(localStorage)) if (k.startsWith(LS)) localStorage.removeItem(k); location.reload(); },
 
   /* Navegación */
   tab(d) { goTab(d.tab); },
@@ -190,6 +203,7 @@ const A = {
     const s = d.s;
     if (s === "editreg") {
       const t = tomaPorId(d.id); const r = t.r;
+      if (r?.conflicto?.length) { ui.form = null; openSheet("conflicto", { id: d.id }); return; }
       ui.form = { estado: r?.estado === "nodada" ? "nodada" : "dada", horaReal: r?.horaReal || (t.fecha === today() ? nowHM() : t.hora), motivo: r?.motivo || "", nota: r?.nota || "" };
     } else if (s === "nodio" || s === "cuando") {
       ui.form = { motivo: "", nota: "", horaReal: "" };
@@ -218,8 +232,7 @@ const A = {
   dar(d) {
     const t = tomaPorId(d.id);
     if (d.prev || minutosTarde(t) > S.cfg.margen || t.fecha !== today()) { ui.form = { horaReal: "" }; openSheet("cuando", { id: d.id }); return; }
-    darToma(d.id); marcarRecien([d.id]); ui.sheet = null;
-    toast(`Listo: ${primerNombre(t.p.nombre)} tomó ${t.m.nombre} a las ${nowHM()}`, true);
+    openSheet("confirmar", { id: d.id, ids: [d.id], tipo: "dar" });
   },
   darTodas(d) {
     const ids = d.ids.split(",");
@@ -227,31 +240,44 @@ const A = {
     openSheet("confirmar", { id: ids[0], ids, tipo: "dar" });
   },
   darTodasOk() {
-    const ids = ui.sheet.ids;
+    const ya = yaRegistradas(ui.sheet.ids);
+    const ids = ui.sheet.ids.filter((id) => !ya.some((t) => t.id === id));
+    if (!ids.length) { ui.sheet = null; toast(avisoYa(ya), false, "info"); return; }
     ids.forEach((id, i) => darToma(id, null, i > 0)); marcarRecien(ids);
     try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
     const t = tomaPorId(ids[0]);
     ui.sheet = null;
+    if (ya.length) { toast(avisoYa(ya), false, "info"); return; }
     const completa = t.fecha === today() && tomasDe(today()).filter((x) => x.hora === t.hora && estado(x) !== "ausente").every((x) => !abiertaT(x));
     toast(completa ? `Ronda de las ${t.hora} completa` : `Listo: ${primerNombre(t.p.nombre)} tomó ${ids.length > 1 ? plural(ids.length, "medicamento") : t.m.nombre} a las ${nowHM()}`);
   },
   guardarCuando(d) {
     const h = normHora(ui.form.horaReal); if (!h) return;
-    const ids = ui.sheet.ids || [d.id];
+    const todas = ui.sheet.ids || [d.id];
+    const ya = yaRegistradas(todas);
+    const ids = todas.filter((id) => !ya.some((t) => t.id === id));
+    if (ya.length) { ui.sheet = null; ui.form = null; if (!ids.length) { toast(avisoYa(ya), false, "info"); return; } }
     ids.forEach((id, i) => darToma(id, h, i > 0)); marcarRecien(ids);
     const t = tomaPorId(ids[0]);
     ui.sheet = null; ui.form = null;
+    if (ya.length) { toast(avisoYa(ya), false, "info"); return; }
     toast(`${ids.length > 1 ? plural(ids.length, "toma") : t.m.nombre} de ${primerNombre(t.p.nombre)}: dada a las ${h}`, true);
   },
   guardarNodio(d) {
-    const f = ui.form; const ids = ui.sheet.ids || [d.id];
+    const f = ui.form; const todas = ui.sheet.ids || [d.id];
+    const ya = yaRegistradas(todas);
+    const ids = todas.filter((id) => !ya.some((t) => t.id === id));
+    ui.sheet = null; ui.form = null;
+    if (!ids.length) { toast(avisoYa(ya), false, "info"); return; }
     ids.forEach((id, i) => { const t = tomaPorId(id); setReg(id, { ...regBase(t), estado: "nodada", motivo: f.motivo, nota: f.nota || "", horaReal: nowHM(), posp: null }, { join: i > 0 }); });
     const t = tomaPorId(ids[0]); marcarRecien(ids);
-    ui.sheet = null; ui.form = null;
+    if (ya.length) { toast(avisoYa(ya), false, "info"); return; }
     toast(`Anotado: ${primerNombre(t.p.nombre)} no tomó ${ids.length > 1 ? plural(ids.length, "medicamento") : t.m.nombre}`, true);
   },
   posponer(d) {
-    const ids = d.ids ? d.ids.split(",") : [d.id]; const h = hm(nowMin() + +d.n);
+    const h = hm(nowMin() + +d.n);
+    const ids = (d.ids ? d.ids.split(",") : [d.id]).filter((id) => !esFinal(S.reg.get(id)));
+    if (!ids.length) { ui.sheet = null; toast(avisoYa(yaRegistradas(d.ids ? d.ids.split(",") : [d.id])), false, "info"); return; }
     ids.forEach((id, i) => { const t = tomaPorId(id); setReg(id, { ...regBase(t), estado: "pospuesta", posp: h }, { join: i > 0 }); });
     const t = tomaPorId(ids[0]);
     ui.sheet = null;
@@ -262,18 +288,28 @@ const A = {
     if (f.estado === "nodada" && !f.motivo) { f.motivo = "Otro motivo"; }
     const h = normHora(f.horaReal) || nowHM();
     const data = { ...regBase(t), estado: f.estado, horaReal: f.estado === "dada" ? h : (t.r?.horaReal || nowHM()), motivo: f.estado === "nodada" ? f.motivo : "", nota: f.nota || "", posp: null };
-    if (t.r && (t.r.estado === "dada" || t.r.estado === "nodada")) setReg(d.id, data, { edit: true });
-    else setReg(d.id, { ...data, tardio: t.fecha < today() || estado(t) === "sinreg" });
+    if (esFinal(t.r)) {
+      const r = t.r;
+      const igual = r.estado === data.estado && (r.horaReal || "") === (data.horaReal || "") && (r.motivo || "") === (data.motivo || "") && (r.nota || "") === (data.nota || "");
+      if (igual) { ui.sheet = null; ui.form = null; return; } // nada cambió: no se anota una corrección vacía
+      setReg(d.id, data, { edit: true });
+    } else setReg(d.id, { ...data, por: S.user?.id, tardio: t.fecha < today() || estado(t) === "sinreg" });
     ui.sheet = null; ui.form = null; marcarRecien([d.id]);
     toast("Registro guardado", true);
   },
   borrarReg(d) {
     const t = tomaPorId(d.id);
-    undoStack = [["reg", d.id, t.r && clone(t.r)]];
-    S.reg.delete(d.id); unpersist("registros", d.id);
+    anularReg(d.id); // no se borra: queda anotado quién lo quitó y qué decía
     ui.sheet = null; ui.form = null;
     toast(`${t.m.nombre} de ${primerNombre(t.p.nombre)} vuelve a estar pendiente`, true);
   },
+  conflictoVale(d) {
+    const t = tomaPorId(d.id);
+    resolverConflicto(d.id, +d.i);
+    ui.sheet = null; marcarRecien([d.id]);
+    toast(`Listo: quedó un solo registro de ${t.m.nombre} de ${primerNombre(t.p.nombre)}`, true);
+  },
+  verConflictos() { ui.hf = { rango: "30", pid: "", estado: "conflicto" }; goTab("historial"); },
   undo() { if (undo()) { ui.toast = null; clearTimeout(toastTimer); toast("Se deshizo el cambio"); } },
   ausencia(d) {
     const p = persona(d.pid); const iso = today(); const on = !ausente(iso, p.id);
@@ -300,15 +336,23 @@ const A = {
   fToggle(d) { ui.form[d.k] = !ui.form[d.k]; },
   darBaja() { const n = primerNombre(ui.form.nombre); ui.form.activo = false; ui.sheet = null; A.guardarPersona(); if (!ui.form) { ui.ficha = null; toast(`${n} quedó dada de baja. La encontrás en Personas, en "Dadas de baja".`); } },
   darAlta() { const n = primerNombre(ui.form.nombre); ui.form.activo = true; A.guardarPersona(); if (!ui.form) toast(`${n} volvió a estar activa`); },
-  medNuevo() { ui.form.med = { _nuevo: true, nombre: "", dosis: "", indicacion: "", horas: [], nuevaHora: "12:00" }; ui.medErr = null; openSheet("med"); },
-  medEdit(d) { ui.form.med = { ...clone(ui.form.meds[+d.i]), _i: +d.i, nuevaHora: "12:00" }; ui.medErr = null; openSheet("med"); },
-  medHoraAdd() { const m = ui.form.med; const h = normHora(m.nuevaHora); if (!h) { ui.medErr = "Elegí una hora."; return; } if (!m.horas.includes(h)) m.horas = [...m.horas, h].sort(); m.nuevaHora = "12:00"; ui.medErr = null; },
-  medHoraDel(d) { const m = ui.form.med; m.horas.splice(+d.i, 1); },
+  /* La hora solo queda cargada cuando se confirma con el botón de abajo de la rueda (aunque sea 12:00).
+     Tocar una hora ya cargada la elige para cambiarla, sin borrar y volver a agregar. */
+  medNuevo() { ui.form.med = { _nuevo: true, nombre: "", dosis: "", indicacion: "", horas: [], nuevaHora: "12:00", sel: null, movio: false }; ui.medErr = null; openSheet("med"); },
+  medEdit(d) { const o = clone(ui.form.meds[+d.i]); ui.form.med = { ...o, _i: +d.i, nuevaHora: o.horas.length === 1 ? horaRueda(o.horas[0]) : "12:00", sel: o.horas.length === 1 ? 0 : null, movio: false }; ui.medErr = null; openSheet("med"); },
+  medHoraSel(d) { const m = ui.form.med, i = +d.i; m.sel = m.sel === i ? null : i; if (m.sel != null) m.nuevaHora = horaRueda(m.horas[i]); m.movio = false; ui.medErr = null; },
+  medHoraAdd() {
+    const m = ui.form.med; const h = normHora(m.nuevaHora); if (!h) { ui.medErr = "Elegí una hora."; return; }
+    if (m.sel != null) m.horas[m.sel] = h; else m.horas.push(h);
+    m.horas = [...new Set(m.horas)].sort(); m.sel = null; m.movio = false; ui.medErr = null;
+  },
+  medHoraDel(d) { const m = ui.form.med; m.horas.splice(+d.i, 1); m.sel = null; m.movio = false; },
   medGuardar() {
     const m = ui.form.med;
-    const h = normHora(m.nuevaHora); if (h && !m.horas.length) m.horas = [h];
+    const h = horaRueda(m.nuevaHora);
     if (!m.nombre.trim()) { ui.medErr = "Escribí el nombre del medicamento."; return; }
-    if (!m.horas.length) { ui.medErr = "Sumá al menos un horario."; return; }
+    if (!m.horas.length) { ui.medErr = `Falta confirmar la hora. Si es a las ${h}, tocá «Agregar las ${h}».`; return; }
+    if (m.movio && !m.horas.includes(h)) { ui.medErr = `Moviste la hora a las ${h} y no la confirmaste. Tocá «${m.sel != null ? "Cambiar a" : "Agregar"} las ${h}» o volvé a tocar Listo para dejarla como estaba.`; m.movio = false; return; }
     const clean = { id: m.id || uid("m-"), nombre: m.nombre.trim(), dosis: m.dosis.trim(), indicacion: (m.indicacion || "").trim(), horas: m.horas, activo: true, _dirty: true, _nuevoMed: !m.id };
     if (m._nuevo) ui.form.meds.push(clean); else ui.form.meds[m._i] = { ...ui.form.meds[m._i], ...clean, _nuevoMed: ui.form.meds[m._i]._nuevoMed };
     delete ui.form.med; ui.sheet = null; ui.medErr = null;
@@ -321,12 +365,19 @@ const A = {
     const nueva = !f.id;
     const p = { id: f.id || uid("p-"), nombre: f.nombre.trim(), dias: f.dias, notas: (f.notas || "").trim(), activo: f.activo !== false, creado: f.creado || Date.now(), desde: f.desde || (nueva ? today() : undefined) };
     savePersona(p);
+    const manana = [];
     for (const m of f.meds) {
       if (m._del) { if (!m._nuevoMed) removeMed(m.id); continue; }
-      if (m._dirty || nueva) { const { _dirty, _nuevoMed, _del, _i, nuevaHora, _nuevo, ...rest } = m; saveMed({ ...rest, pid: p.id, desde: rest.desde || (_nuevoMed ? today() : undefined), creado: rest.creado || Date.now() }); }
+      if (m._dirty || nueva) {
+        const { _dirty, _nuevoMed, _del, _i, nuevaHora, _nuevo, sel, movio, _desdeManana, ...rest } = m;
+        let out = { ...rest, pid: p.id, desde: rest.desde || (_nuevoMed ? today() : undefined), creado: rest.creado || Date.now() };
+        const orig = S.meds.find((x) => x.id === out.id);
+        if (orig) { const v = cambiarHoras(orig, out.horas); out.horas = v.horas; if (v.horarios) out.horarios = v.horarios; if (v._desdeManana) manana.push(out.nombre); }
+        saveMed(out);
+      }
     }
     ui.sub = null; ui.form = null; ui.formErr = null; ui.ficha = p.id;
-    toast(nueva ? `Se agregó a ${primerNombre(p.nombre)}` : `Se guardaron los cambios de ${primerNombre(p.nombre)}`);
+    toast(manana.length ? `Guardado. ${manana.join(" y ")}: como hoy ya se registró, el horario nuevo empieza mañana.` : nueva ? `Se agregó a ${primerNombre(p.nombre)}` : `Se guardaron los cambios de ${primerNombre(p.nombre)}`);
   },
 
   /* Equipo */
@@ -337,14 +388,13 @@ const A = {
     if (!u.nombre.trim()) { ui.uErr = "Escribí el nombre."; return; }
     if (!/^[a-z0-9._-]{3,}$/.test(usuario)) { ui.uErr = "El usuario va sin espacios ni tildes (mínimo 3 letras)."; return; }
     if (S.staff.some((x) => x.id !== u.id && (x.usuario || "") === usuario)) { ui.uErr = "Ese usuario ya existe. Elegí otro."; return; }
-    if (u._nuevo && (u.pass || "").length < 4) { ui.uErr = "La contraseña tiene que tener al menos 4 caracteres."; return; }
-    if (!u._nuevo && u.pass && u.pass.length < 4) { ui.uErr = "La contraseña tiene que tener al menos 4 caracteres."; return; }
+    if ((u._nuevo || u.pass) && (u.pass || "").length < PASS_MIN) { ui.uErr = `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.`; return; }
     const prev = u._nuevo ? null : staffById(u.id);
     const out = { ...(prev || {}), id: u.id || uid("u-"), nombre: u.nombre.trim(), usuario, rol: prev?.rol || "", admin: !!u.admin, activo: u.activo !== false, creado: prev?.creado || Date.now() };
     delete out.pin; delete out.salt; delete out.cambiarPin; delete out.ejemplo; delete out.pass; delete out._nuevo;
     ui.ocupado = true; ui.uErr = null; render();
     try { await Nube.cuentaGuardar(out.id, usuario, u.pass || null, out.activo); }
-    catch (e) { ui.ocupado = false; ui.uErr = e.message === "ocupado" ? "Ese usuario ya existe. Elegí otro." : e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : "No se pudo guardar. Probá de nuevo."; return; }
+    catch (e) { ui.ocupado = false; if (e.message === "sesion") { cerrarPorSesion(); return; } ui.uErr = e.message === "ocupado" ? "Ese usuario ya existe. Elegí otro." : e.message === "permiso" ? "Solo quien administra puede crear o cambiar usuarios." : e.message === "corta" ? `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.` : e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : "No se pudo guardar. Probá de nuevo."; return; }
     ui.ocupado = false;
     saveStaff(out);
     if (out.id === S.user.id) S.user = out;
@@ -360,10 +410,11 @@ const A = {
   },
   async guardarPin() {
     const f = ui.form;
-    if ((f.nuevo || "").length < 4) { ui.pinErr = "La nueva tiene que tener al menos 4 caracteres."; return; }
+    if ((f.nuevo || "").length < PASS_MIN) { ui.pinErr = `La nueva tiene que tener al menos ${PASS_MIN} caracteres.`; return; }
+    if (DEMO) { ui.sheet = null; ui.form = null; toast("En la demostración no se cambian contraseñas"); return; }
     ui.ocupado = true; ui.pinErr = null; render();
     try { await Nube.cambiarPass(S.user.usuario, f.actual || "", f.nuevo); }
-    catch (e) { ui.ocupado = false; ui.pinErr = e.message === "actual" ? "La contraseña actual no es correcta." : e.message === "red" ? "No hay internet." : "No se pudo cambiar."; return; }
+    catch (e) { ui.ocupado = false; ui.pinErr = e.message === "actual" ? "La contraseña actual no es correcta." : e.message === "muchos" ? "Demasiados intentos. Esperá unos minutos." : e.message === "red" ? "No hay internet." : "No se pudo cambiar."; return; }
     ui.ocupado = false; ui.sheet = null; ui.form = null;
     toast("Contraseña cambiada");
   },
@@ -375,12 +426,14 @@ const A = {
   async pedirNotif() { try { await Notification.requestPermission(); } catch (e) {} render(); },
   probarAlarma(d) { ui.sheet = null; Alarm.probar(d.k); },
   alarmVer() { Alarm.cerrar(); if (S.user) goTab("hoy"); },
-  alarmSilenciar() { Sound.stop(); Alarm.activa = null; },
+  /* Apagar solo calla la alarma: no registra nada */
+  alarmSilenciar() { const a = Alarm.activa; Sound.stop(); Alarm.activa = null; if (a && !a.prueba && S.user) toast(a.total === 1 ? "Alarma apagada. La toma sigue pendiente." : "Alarma apagada. Las tomas siguen pendientes."); },
   alarmPosponer() { const a = Alarm.activa; Alarm.posponer(10); if (a && !a.prueba) toast(`La alarma vuelve a sonar a las ${hm(nowMin() + 10)}`); },
   demoHora(d) {
-    if (!d.h) { Clock.offsetMin = 0; }
-    else { const real = new Date(); Clock.offsetMin = mins(d.h) - (real.getHours() * 60 + real.getMinutes()); }
-    saveCfg({ demoOffset: Clock.offsetMin });
+    if (!DEMO) return;
+    if (!d.h) { Clock.offsetMin = diaDemo(); }
+    else { const real = new Date(); Clock.offsetMin = diaDemo() + mins(d.h) - (real.getHours() * 60 + real.getMinutes()); }
+    saveCfg({ demoOffset: Clock.offsetMin - diaDemo() });
     toast(d.h ? `Reloj de demostración: ${d.h}` : "Volviste a la hora real");
   },
   async borrarTodo() {
@@ -489,7 +542,7 @@ const A = {
       if (!p) { p = { id: uid("p-"), nombre: r.nombre, dias: r.dias || [1, 2, 3, 4, 5], notas: "", activo: true, creado: Date.now(), desde: today() }; savePersona(p); byName.set(sinTildes(r.nombre), p); nP++; }
       else if (r.dias && !p._tocado) { p = { ...p, dias: [...new Set([...(p.dias || []), ...r.dias])].sort() }; savePersona(p); byName.set(sinTildes(r.nombre), p); }
       const ya = S.meds.find((m) => m.pid === p.id && sinTildes(m.nombre) === sinTildes(r.med) && (m.dosis || "") === r.dosis);
-      if (ya) { saveMed({ ...ya, horas: [...new Set([...ya.horas, ...r.horas])].sort() }); }
+      if (ya) { const { _desdeManana, ...v } = cambiarHoras(ya, [...ya.horas, ...r.horas]); saveMed(v); }
       else { saveMed({ id: uid("m-"), pid: p.id, nombre: r.med, dosis: r.dosis, indicacion: r.indicacion, horas: r.horas, activo: true, creado: Date.now(), desde: today() }); nM++; }
     }
     ui.imp = null; ui.sub = null; goTab("personas");
@@ -609,8 +662,16 @@ function ruedaLeer(c) {
   const its = [...c.children], i = Math.max(0, Math.min(its.length - 1, Math.round(c.scrollTop / RD_H)));
   its.forEach((it, k) => { it.classList.toggle("on", k === i); it.setAttribute("aria-selected", k === i); });
   const r = c.closest(".rueda"), v = (k) => String(r.querySelector(`[data-rd="${k}"] .rd-it.on`)?.dataset.v || 0).padStart(2, "0");
-  if (ui.form?.med) ui.form.med.nuevaHora = `${v("h")}:${v("m")}`;
+  const m = ui.form?.med; if (!m) return;
+  const h = `${v("h")}:${v("m")}`;
+  if (h !== m.nuevaHora) { m.nuevaHora = h; m.movio = true; }
+  const b = $(".js-hora-btn"); if (b) b.textContent = `${m.sel != null ? "Cambiar a" : "Agregar"} las ${h}`;
 }
+/* La rueda va de 5 en 5 minutos */
+function horaRueda(v) { const [h, mi] = (normHora(v) || "12:00").split(":").map(Number); const r = Math.min(55, Math.round(mi / 5) * 5); return `${pad(h)}:${pad(r)}`; }
+const PASS_MIN = 6;
+/* En la demostración, si hoy es fin de semana se muestra el lunes (el centro no abre sábado ni domingo) */
+function diaDemo() { const wd = new Date().getDay(); return wd === 6 ? 2880 : wd === 0 ? 1440 : 0; }
 let rdTimer;
 document.addEventListener("scroll", (ev) => {
   const c = ev.target.closest?.(".rd-col"); if (!c) return;
@@ -654,17 +715,29 @@ async function start() {
   await DB.open();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   await loadAll();
+  if (DEMO) await prepararDemo();
   listo = true;
   lastMin = nowMin();
   history.replaceState(null, "", location.pathname + location.search);
   const sid = lsGet("ronda-sesion");
-  if (sid && Nube.activa && staffById(sid) && staffById(sid).activo !== false) iniciarSesion(staffById(sid), true);
+  if (DEMO) { /* ya entró con la persona de ejemplo */ }
+  else if (sid && Nube.activa && staffById(sid) && staffById(sid).activo !== false) iniciarSesion(staffById(sid), true);
   else if (!S.user) Nube.hayCuentas().then((hay) => { if (!hay && !S.user) { ui.modo = "crear"; render(); } }).catch(() => {});
   render();
-  if (Nube.activa) Nube.sincronizar();
+  if (Nube.activa) { Nube.sincronizar(); Nube.pideSesion().then((si) => { if (si) cerrarPorSesion(); }).catch(() => {}); }
   setInterval(tick, 10000);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && !window.RONDA_SINGLE) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
+}
+/* Demostración: datos de ejemplo en una base aparte, con una persona del equipo ya dentro */
+async function prepararDemo() {
+  Clock.offsetMin = diaDemo() + (S.cfg.demoOffset || 0);
+  if (!S.staff.length) {
+    await cargarEjemplo("u-lucia");
+    for (const [id, usuario, admin] of [["u-lucia", "lucia", true], ["u-martin", "martin", false], ["u-sofia", "sofia", false]]) { const u = staffById(id); if (u) { const { pin, salt, ejemplo, cambiarPin, ...limpio } = u; saveStaff({ ...limpio, usuario, admin }); } }
+    await loadAll();
+  }
+  iniciarSesion(staffById("u-lucia") || S.staff[0], true);
 }
 start();
