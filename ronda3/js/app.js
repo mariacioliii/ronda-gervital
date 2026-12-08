@@ -122,7 +122,7 @@ function medirZoomSistema() {
   } catch (e) {}
 }
 addEventListener("resize", medirZoomSistema); document.addEventListener("visibilitychange", medirZoomSistema);
-function aplicarLetra() { medirZoomSistema(); document.documentElement.dataset.letra = letraActual(); const t = new URLSearchParams(location.search).get("tarde"); document.documentElement.dataset.tarde = ["a", "b", "c", "d"].includes(t) ? t : "b"; }
+function aplicarLetra() { medirZoomSistema(); document.documentElement.dataset.letra = letraActual(); }
 
 const goTab = (t) => { ui.tab = t; if (t === "hoy") ui.ronda = null; ui.sub = null; ui.ficha = null; ui.sheet = null; toTop(); };
 const openSheet = (s, extra = {}) => { ui.sheet = { s, ...extra }; };
@@ -331,6 +331,7 @@ const A = {
     ui.sheet = null; ui.form = null; marcarRecien([d.id]);
     toast(f.res === "dos" ? `Revisión guardada: quedaron registradas dos tomas de ${t.m.nombre} de ${primerNombre(t.p.nombre)}` : `Revisión guardada: fue una sola toma de ${t.m.nombre} de ${primerNombre(t.p.nombre)}`);
   },
+  async sincronizarYa() { ui.sincronizando = true; render(); await Nube.sincronizar(); ui.sincronizando = false; if (Nube.estado === "ok") toast("Datos actualizados"); },
   verConflictos() { ui.hf = { rango: "30", pid: "", estado: "conflicto" }; goTab("historial"); },
   undo() { if (undo()) { ui.toast = null; clearTimeout(toastTimer); toast("Se deshizo el cambio"); } },
   ausencia(d) {
@@ -387,19 +388,22 @@ const A = {
     const nueva = !f.id;
     const p = { id: f.id || uid("p-"), nombre: f.nombre.trim(), dias: f.dias, notas: (f.notas || "").trim(), activo: f.activo !== false, creado: f.creado || Date.now(), desde: f.desde || (nueva ? today() : undefined) };
     savePersona(p);
-    const manana = [];
+    const manana = []; let cambioHoras = false;
     for (const m of f.meds) {
-      if (m._del) { if (!m._nuevoMed) removeMed(m.id); continue; }
+      if (m._del) { if (!m._nuevoMed) { removeMed(m.id); cambioHoras = true; } continue; }
       if (m._dirty || nueva) {
         const { _dirty, _nuevoMed, _del, _i, nuevaHora, _nuevo, sel, movio, _desdeManana, ...rest } = m;
         let out = { ...rest, pid: p.id, desde: rest.desde || (_nuevoMed ? today() : undefined), creado: rest.creado || Date.now() };
         const orig = S.meds.find((x) => x.id === out.id);
+        if (!orig || JSON.stringify(orig.horas) !== JSON.stringify(out.horas)) cambioHoras = true;
         if (orig) { const v = cambiarHoras(orig, out.horas); out.horas = v.horas; if (v.horarios) out.horarios = v.horarios; if (v._desdeManana) manana.push(out.nombre); }
         saveMed(out);
       }
     }
     ui.sub = null; ui.form = null; ui.formErr = null; ui.ficha = p.id;
-    toast(manana.length ? `Guardado. ${manana.join(" y ")}: como hoy ya se registró, el horario nuevo empieza mañana.` : nueva ? `Se agregó a ${primerNombre(p.nombre)}` : `Se guardaron los cambios de ${primerNombre(p.nombre)}`);
+    /* Un cambio de horario mueve las alarmas de todos los celulares: se dice cuándo les llega */
+    const otros = cambioHoras && Nube.activa ? " Los otros celulares reciben el horario nuevo al abrir Ronda o, con la app cerrada, en unos minutos si tienen internet." : "";
+    toast((manana.length ? `Guardado. ${manana.join(" y ")}: como hoy ya se registró, el horario nuevo empieza mañana.` : nueva ? `Se agregó a ${primerNombre(p.nombre)}.` : `Se guardaron los cambios de ${primerNombre(p.nombre)}.`) + otros, false, otros ? "info" : undefined);
   },
 
   /* Equipo */

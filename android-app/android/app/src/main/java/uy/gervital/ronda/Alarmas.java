@@ -75,7 +75,113 @@ public final class Alarmas {
         }
     }
 
-    /** Aviso de atraso: antes de sonar pregunta al servidor si esas tomas ya se registraron desde otro celular.
+    /* ---------- Alarmas al día con el servidor ----------
+       Otro celular puede cambiar un horario o registrar la ronda entera mientras esta app está cerrada.
+       Por eso este celular le pregunta al servidor qué rondas siguen con tomas sin registrar:
+       cada tanto (RefrescoWorker) y justo antes de sonar (AlarmaReceiver). */
+
+    /** 0 = respondió · 1 = sin conexión o error de red · 2 = no se puede preguntar (sin sesión o servidor sin la función). */
+    static volatile int ultimoFallo = 0;
+
+    private static JSONObject consulta(Context ctx) {
+        try {
+            String g = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("consulta", "");
+            return g.isEmpty() ? null : new JSONObject(g);
+        } catch (Exception e) { return null; }
+    }
+
+    /** Hay sesión con el servidor nuevo (se puede usar ronda_alarmas). */
+    static boolean conSesion(Context ctx) {
+        JSONObject q = consulta(ctx);
+        return q != null && !q.optString("token", "").isEmpty() && !q.optString("url", "").isEmpty();
+    }
+
+    /** Este celular tiene cambios propios sin subir: su lista vale más que la del servidor, no se reemplaza. */
+    static boolean sucio(Context ctx) {
+        JSONObject q = consulta(ctx);
+        return q != null && q.optBoolean("sucio", false);
+    }
+
+    /** Rondas con tomas sin registrar según el servidor. null = no se pudo saber (ver ultimoFallo). */
+    static JSONObject servidor(Context ctx, int esperaMs) {
+        JSONObject q = consulta(ctx);
+        String url = q == null ? "" : q.optString("url", ""), key = q == null ? "" : q.optString("key", ""), token = q == null ? "" : q.optString("token", "");
+        if (url.isEmpty() || key.isEmpty() || token.isEmpty()) { ultimoFallo = 2; return null; }
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url + "/rest/v1/rpc/ronda_alarmas").openConnection();
+            c.setConnectTimeout(esperaMs); c.setReadTimeout(esperaMs);
+            c.setRequestMethod("POST"); c.setDoOutput(true);
+            c.setRequestProperty("apikey", key);
+            c.setRequestProperty("Authorization", "Bearer " + key);
+            c.setRequestProperty("Content-Type", "application/json");
+            JSONObject cuerpo = new JSONObject().put("p_token", token).put("p_dias", 7);
+            try (java.io.OutputStream o = c.getOutputStream()) { o.write(cuerpo.toString().getBytes("UTF-8")); }
+            int cod = c.getResponseCode();
+            if (cod != 200) { ultimoFallo = cod >= 500 ? 1 : 2; return null; }
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = c.getInputStream()) { byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) buf.write(b, 0, n); }
+            JSONObject r = new JSONObject(buf.toString("UTF-8"));
+            if (r.optJSONArray("rondas") == null) { ultimoFallo = 2; return null; }
+            ultimoFallo = 0;
+            return r;
+        } catch (Throwable e) {
+            ultimoFallo = 1; return null;
+        } finally { if (c != null) c.disconnect(); }
+    }
+
+    /** La ronda (fecha "AAAA-MM-DD", hora "HH:MM") en la respuesta del servidor, o null si ya no tiene tomas sin registrar o cambió de hora. */
+    static JSONObject buscar(JSONObject r, String fecha, String hora) {
+        JSONArray rondas = r.optJSONArray("rondas");
+        for (int i = 0; rondas != null && i < rondas.length(); i++) {
+            JSONObject x = rondas.optJSONObject(i);
+            if (x != null && fecha.equals(x.optString("fecha")) && hora.equals(x.optString("hora"))) return x;
+        }
+        return null;
+    }
+
+    private static String plural(int n, String uno) { return n + " " + uno + (n == 1 ? "" : "s"); }
+    private static String nombres(JSONObject x) {
+        JSONArray n = x.optJSONArray("nombres"); StringBuilder sb = new StringBuilder();
+        for (int i = 0; n != null && i < n.length(); i++) { if (i > 0) sb.append(", "); sb.append(n.optString(i)); }
+        return sb.toString();
+    }
+    static String tituloRonda(JSONObject x) { return "Ronda de las " + x.optString("hora"); }
+    static String textoRonda(JSONObject x) { return plural(x.optInt("personas", 1), "persona") + " · " + plural(x.optInt("tomas", 1), "toma") + ": " + nombres(x); }
+    static String tituloAtraso(JSONObject x) { return "Quedan tomas de las " + x.optString("hora") + " sin dar"; }
+    static String textoAtraso(JSONObject x) { return plural(x.optInt("tomas", 1), "toma") + " sin registrar: " + nombres(x); }
+
+    /** Reemplaza las alarmas de este celular por las que salen de la respuesta del servidor. */
+    static boolean aplicar(Context ctx, JSONObject r) {
+        try {
+            JSONArray rondas = r.optJSONArray("rondas");
+            if (rondas == null) return false;
+            long ahora = System.currentTimeMillis();
+            long margen = (r.optInt("margen", 30) + 1) * 60_000L;
+            JSONArray lista = new JSONArray();
+            for (int i = 0; i < rondas.length() && lista.length() < 60; i++) {
+                JSONObject x = rondas.optJSONObject(i);
+                if (x == null) continue;
+                long at = x.optLong("at", 0); String id = x.optString("fecha") + " " + x.optString("hora");
+                if (at > ahora + 5000) lista.put(new JSONObject().put("id", id).put("kind", "ronda").put("at", at).put("hora", x.optString("hora"))
+                    .put("title", tituloRonda(x)).put("body", textoRonda(x)));
+                if (at + margen > ahora + 5000) lista.put(new JSONObject().put("id", id + " atraso").put("kind", "atraso").put("at", at + margen).put("hora", x.optString("hora"))
+                    .put("title", tituloAtraso(x)).put("body", textoAtraso(x)));
+            }
+            guardarYProgramar(ctx, lista, consulta(ctx));
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("actualizado", ahora).apply();
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    /** Pone al día las alarmas de este celular (lo llama RefrescoWorker cada tanto, con la app cerrada). */
+    static boolean refrescar(Context ctx) {
+        if (!conSesion(ctx) || sucio(ctx)) return false;
+        JSONObject r = servidor(ctx, 8000);
+        return r != null && aplicar(ctx, r);
+    }
+
+    /** Camino anterior (servidor sin sesiones): antes del aviso de atraso pregunta si esas tomas ya se registraron desde otro celular.
      *  Devuelve true solo si TODAS figuran registradas (o la persona figura como que no vino).
      *  Ante cualquier duda (sin internet, error, demora) devuelve false y la alarma suena. */
     static boolean yaRegistradas(Context ctx, String idsJson, String ausJson) throws Exception {
@@ -192,6 +298,7 @@ public final class Alarmas {
             it.putExtra("body", a.optString("body", ""));
             it.putExtra("hora", a.optString("hora", ""));
             it.putExtra("kind", a.optString("kind", "ronda"));
+            it.putExtra("id", a.optString("id", ""));
             if (a.has("ids")) it.putExtra("ids", String.valueOf(a.optJSONArray("ids")));
             if (a.has("aus")) it.putExtra("aus", String.valueOf(a.optJSONArray("aus")));
         }

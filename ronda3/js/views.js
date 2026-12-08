@@ -42,7 +42,7 @@ function vLogin() {
     ${ui.loginErr ? `<p class="err" role="alert">${esc(ui.loginErr)}</p>` : ""}
     <button type="submit" class="btn block big" ${ui.ocupado ? "disabled" : ""}>${ui.ocupado ? "Entrando…" : "Entrar"}</button>
     </form>
-    <p class="g-foot">¿No tenés usuario? Pedíselo a quien administra Ronda.</p>`);
+    <p class="g-foot">${window.RONDA_PRUEBA ? "<b>Ronda · Prueba.</b> Entorno de prueba con datos ficticios." : "¿No tenés usuario? Pedíselo a quien administra Ronda."}</p>`);
 }
 
 /* ---------- Estructura con navegación ---------- */
@@ -94,11 +94,23 @@ function vHoy() {
   const min = nowMin();
   const top = `<header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(iso))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div></header>`;
   if (!rondas.length) return `<div class="hoy">${top}<div class="vacio">${ILU.libre()}<h3>Hoy no hay medicación</h3><p>Ninguna de las personas que vienen hoy tiene tomas. Las rondas aparecen solas según los horarios de cada una.</p></div>${vNoVinieron(iso)}</div>`;
-  return vHoyAgenda(rondas, min, top + vHero(rondas, min), iso);
+  return vHoyAgenda(rondas, min, top + vSync() + vHero(rondas, min), iso);
 }
 
+/* Datos sin actualizar: si este celular no pudo hablar con el servidor, lo dice arriba de Hoy, con la hora de los datos que muestra
+   y cuántos registros propios faltan enviar. Cuando todo está al día no se muestra nada. */
+function vSync() {
+  if (!Nube.activa || Nube.estado === "ok" || Nube.estado === "subiendo" || Nube.estado === "off" && navigator.onLine !== false) return "";
+  const n = [...Nube.pendientes()].filter((k) => k.startsWith("registros|") || k.startsWith("ausencias|")).length;
+  const cuando = Nube.ultima ? (isoDate(new Date(Nube.ultima)) === today() ? `las ${hmDe(Nube.ultima)}` : `el ${tsTexto(Nube.ultima)}`) : "";
+  const sinred = Nube.estado === "sinred" || navigator.onLine === false;
+  return `<div class="sync-bar" role="status">${ic("alert", "s")}<span class="grow"><b>${sinred ? "Sin conexión" : "No se pudo actualizar"}</b>
+    <small>${cuando ? `Estás viendo los datos de ${cuando}. ` : ""}Otro celular puede haber registrado tomas o cambiado horarios.${n ? ` ${n === 1 ? "Tenés 1 registro sin enviar" : `Tenés ${n} registros sin enviar`}: ${n === 1 ? "queda guardado" : "quedan guardados"} en este celular y ${n === 1 ? "se envía" : "se envían"} al volver la conexión.` : ""}</small></span>
+    <button data-act="sincronizarYa" ${ui.sincronizando ? "disabled" : ""}>${ui.sincronizando ? "Probando…" : "Reintentar"}</button></div>`;
+}
 /* La demostración se ve siempre como demostración: franja arriba en todas las pantallas */
 function vDemoBar() {
+  if (window.RONDA_PRUEBA && !DEMO) return `<div class="demo-bar" role="status"><span class="grow"><b>Entorno de prueba</b> · datos ficticios</span></div>`;
   if (!DEMO) return "";
   return `<div class="demo-bar" role="status"><span class="grow"><b>Demostración</b> · datos de ejemplo${S.cfg.demoOffset ? ` · reloj en ${nowHM()}` : ""}</span><button data-act="demoSalir">Salir</button></div>`;
 }
@@ -142,13 +154,14 @@ function vHero(rondas, min) {
   if (!r) return `<div class="prox-card listo"><span class="prox-ilu">${ILU.listo("oscuro")}</span><span class="prox-k">Hoy</span><b class="prox-t">Todo registrado</b><span class="prox-n">No quedan tomas pendientes.</span></div>`;
   const nombres = [...new Set(r.items.filter((t) => estado(t) !== "ausente" && abiertaT(t)).map((t) => primerNombre(t.p.nombre)))];
   const quien = nombres.length > 1 ? nombres.slice(0, -1).join(", ") + " y " + nombres[nombres.length - 1] : nombres[0] || "";
-  const hace = r === atr && mins(r.hora) < min ? `Hace ${durTxt(min - mins(r.hora))}` : "";
-  return `<button class="prox-card ${r === atr ? "tarde" : ""}" data-act="irRonda" data-h="${r.hora}">
+  const hace = r === atr && mins(r.hora) < min ? `hace ${durTxt(min - mins(r.hora))}` : "";
+  /* La etiqueta de arriba dice lo mismo que la fila de esa ronda en la agenda: «Dar ahora» desde 15 minutos antes de la hora */
+  const ahora = r !== atr && mins(r.hora) - 15 <= min;
+  return `<button class="prox-card ${r === atr ? "tarde" : ""}" data-act="irRonda" data-h="${r.hora}" aria-label="${r === atr ? "Ronda atrasada" : ahora ? "Dar ahora" : "Próxima ronda"}, ${r.hora}${hace ? ", " + hace : ""}. ${esc(quien)}">
     ${r === atr ? "" : vCapsulas()}
-    <span class="prox-k">${r === atr ? "Ronda atrasada" : "Próxima ronda"}</span>
-    <b class="prox-t num">${r.hora}</b>
+    <span class="prox-k">${r === atr ? ic("alert", "s") + "Ronda atrasada" : ahora ? "Dar ahora" : "Próxima ronda"}</span>
+    <span class="prox-fila"><b class="prox-t num">${r.hora}</b>${hace ? `<span class="prox-hace">${hace}</span>` : ""}</span>
     <span class="prox-n">${esc(quien)}</span>
-    ${hace ? `<span class="prox-hace">${hace}</span>` : ""}
   </button>`;
 }
 
@@ -197,7 +210,7 @@ function vPaciente(g, st, i) {
     if (ya) tag += `<span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>`;
     const hecho = e === "dada" || e === "nodada";
     const conf = !!t.r?.conflicto?.length;
-    const fin = hecho ? `<span class="md-st ${e}">${ic(e === "dada" ? "check" : "nodio", "s")}${e === "dada" ? "La tomó " + esc(t.r?.horaReal || "") : "No la tomó"} · ${esc(primerNombre(staffNombre(t.r?.por)))}</span>${conf ? `<span class="tg bad">${dobleDada(t.r) ? "Posible doble toma" : "Dos registros"}</span>` : t.r?.revision?.resultado === "dos" ? `<span class="tg bad">Dos tomas registradas</span>` : ""}<span class="md-edit">${conf ? (dobleDada(t.r) && !esAdmin() ? "Ver" : "Revisar") : "Corregir"}</span>` : tag;
+    const fin = hecho ? `<span class="md-st ${e}">${ic(e === "dada" ? "check" : "nodio", "s")}${e === "dada" ? "La tomó " + esc(t.r?.horaReal || "") : "No la tomó"} · ${esc(primerNombre(staffNombre(t.r?.por)))}</span>${Nube.estado !== "ok" && Nube.sinEnviar("registros", t.id) ? `<span class="tg warn">Sin enviar</span>` : ""}${conf ? `<span class="tg bad">${dobleDada(t.r) ? "Posible doble toma" : "Dos registros"}</span>` : t.r?.revision?.resultado === "dos" ? `<span class="tg bad">Dos tomas registradas</span>` : ""}<span class="md-edit">${conf ? (dobleDada(t.r) && !esAdmin() ? "Ver" : "Revisar") : "Corregir"}</span>` : tag;
     const cuerpo = `<span class="md-b"><span class="md-n"><b>${esc(t.m.nombre)}</b>${t.m.dosis ? ` <span>${esc(t.m.dosis)}</span>` : ""}</span>${t.m.indicacion ? `<span class="md-i">${esc(t.m.indicacion)}</span>` : ""}${fin ? `<span class="md-f">${fin}</span>` : ""}</span>`;
     /* Un remedio registrado se toca para corregirlo. Uno pendiente solo se toca cuando hay varios (para registrar ese solo);
        si es el único, las acciones son los tres botones de abajo. Nunca queda registrado sin confirmar. */
@@ -393,7 +406,7 @@ function vMas() {
       ${li("sheet", "key", "Cambiar mi contraseña", "", 'data-s="pin"')}
     </div></div>
     <button class="btn line block" data-act="logout">${ic("logout", "s")} ${DEMO ? "Salir de la demostración" : "Cerrar sesión"}</button>
-    <p class="faint xs" style="text-align:center;margin-top:20px">Ronda 4.2 · Gervital${Nube.estado === "sinred" ? " · sin internet, se guarda y sube después" : ""}</p>`;
+    <p class="faint xs" style="text-align:center;margin-top:20px">Ronda 4.2 · Gervital${window.RONDA_PRUEBA ? " · entorno de prueba" : ""}${!Nube.activa ? "" : Nube.estado === "sinred" ? " · sin conexión, se guarda y se envía después" : Nube.ultima ? ` · datos actualizados a las ${hmDe(Nube.ultima)}` : ""}</p>`;
 }
 
 /* Usuarios del equipo */
@@ -757,6 +770,7 @@ function vAlarm() {
       <h2 class="num">${esc(a.hora)}</h2>
       <p class="al-q">${ronda ? `${plural(a.personas, "persona")} · ${plural(a.total, "toma")}` : `${plural(a.total, "toma atrasada", "tomas atrasadas")}`}</p>
       <p class="al-who">${a.nombres.map((n) => `<span>${esc(n)}</span>`).join("")}</p>
+      ${!a.prueba && Nube.activa && Nube.estado !== "ok" && Nube.estado !== "subiendo" ? `<p class="al-sin">Sin conexión: no se pudo confirmar si otra persona ya registró esta ronda.</p>` : ""}
     </div>
     <div class="al-acts">
       <button class="al-posp" data-act="alarmVer">Registrar Ronda</button>

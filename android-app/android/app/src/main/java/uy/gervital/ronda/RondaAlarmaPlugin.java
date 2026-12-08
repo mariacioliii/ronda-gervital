@@ -27,6 +27,7 @@ public class RondaAlarmaPlugin extends Plugin {
     public void schedule(PluginCall call) {
         JSArray lista = call.getArray("alarms", new JSArray());
         Alarmas.guardarYProgramar(getContext(), lista, call.getObject("check", null));
+        RefrescoWorker.asegurar(getContext());
         JSObject r = new JSObject();
         r.put("programadas", lista.length());
         r.put("exactas", Alarmas.puedeExactas(getContext()));

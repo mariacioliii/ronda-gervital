@@ -14,6 +14,10 @@ const idx = join(www, "index.html");
 let html = readFileSync(idx, "utf8");
 const marca = '<script src="js/app.js"></script>';
 if (!html.includes(marca)) throw new Error("No encontré app.js en index.html");
-html = html.replace(marca, '<script>window.RONDA_SINGLE = true; window.RONDA_NATIVA = true;</script>\n<script src="js/nativo.js"></script>\n' + marca);
+// «Ronda · Prueba» (RONDA_PRUEBA=1): la misma app, pero contra el entorno de pruebas (otro servidor, datos ficticios) y con una franja que lo dice.
+const prueba = process.env.RONDA_PRUEBA === "1"
+  ? 'window.RONDA_PRUEBA = true; window.RONDA_NUBE = { url: "https://lvycmdfamfpabenaaruc.supabase.co", key: "sb_publishable_6RupDYqMpn6MmVkgmmf30g_ZdV5-6bh", vapid: "" }; '
+  : "";
+html = html.replace(marca, '<script>' + prueba + 'window.RONDA_SINGLE = true; window.RONDA_NATIVA = true;</script>\n<script src="js/nativo.js"></script>\n' + marca);
 writeFileSync(idx, html);
-console.log("www listo");
+console.log(prueba ? "www listo (Ronda · Prueba, entorno de pruebas)" : "www listo");

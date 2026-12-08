@@ -1,7 +1,8 @@
 /* Ronda · Gervital — datos compartidos entre celulares y alarma con la app cerrada (Supabase) */
 "use strict";
 
-const NUBE = {
+/* window.RONDA_NUBE: la versión «Ronda · Prueba» apunta a otro servidor, con datos ficticios */
+const NUBE = window.RONDA_NUBE || {
   url: "https://udpiljwtpedlulzclbln.supabase.co",
   key: "sb_publishable_AKqdUSaPYdnPK5F2catqCg_czVejpDs",
   vapid: "BFwhmcumvJEhip-zc1c_PPkF1jElENDVUbzLzs80kZ4HJH9y4GeFsaxbSkt4BJLAWPA2FpvW-MHaDJWRaMbKWXk",
@@ -11,7 +12,7 @@ const soloLocal = (tienda, id) => tienda === "kv" && (id === "ultimaCopia" || St
 
 const Nube = {
   estado: "off", // off · ok · subiendo · sinred · error
-  ultima: null,
+  ultima: +(lsGet("ronda-ultima") || 0) || null,
   _t: null,
   get disponible() { return !DEMO && !window.RONDA_ARTIFACT && "fetch" in window; },
   get token() { return lsGet("ronda-token"); },

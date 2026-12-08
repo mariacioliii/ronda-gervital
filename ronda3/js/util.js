@@ -44,6 +44,7 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
 const fechaLarga = (iso) => { const d = dateFromISO(iso); return `${DIA_NOMBRE[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`; };
 const fechaCorta = (iso) => { const d = dateFromISO(iso); return `${DIA_NOMBRE[d.getDay()].slice(0, 3)} ${d.getDate()}/${d.getMonth() + 1}`; };
 const fechaRel = (iso) => { const t = today(); if (iso === t) return "Hoy"; if (iso === addDays(t, -1)) return "Ayer"; return fechaLarga(iso); };
+const hmDe = (ts) => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const tsTexto = (ts) => { const d = new Date(ts); return `${fechaCorta(isoDate(d))} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const diasTexto = (dias) => {
   const s = [...(dias || [])].sort();

@@ -10,5 +10,6 @@ public class ArranqueReceiver extends BroadcastReceiver {
     public void onReceive(Context ctx, Intent intent) {
         Alarmas.crearCanal(ctx);
         Alarmas.reprogramar(ctx);
+        RefrescoWorker.asegurar(ctx);
     }
 }

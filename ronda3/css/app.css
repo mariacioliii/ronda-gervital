@@ -1161,7 +1161,6 @@ html.w980 .perfil-btn { display: none; }
 
 /* Próxima ronda: la única tarjeta de color */
 .prox-card { position: relative; overflow: hidden; display: grid; gap: 2px; width: 100%; text-align: left; margin: 0 0 24px; padding: 22px 24px 24px; border-radius: 28px; color: #fff; background: var(--uva); box-shadow: 0 14px 32px -14px rgba(134, 66, 143, .55); }
-.prox-card.tarde { background: var(--bad); }
 .prox-card.listo { background: var(--uva); }
 .prox-k { font-size: calc(16px * var(--ts)); font-weight: 500; color: rgba(255, 255, 255, .86); position: relative; z-index: 1; }
 .prox-t { font-size: 60px; font-weight: 500; letter-spacing: -.035em; line-height: 1; margin: 4px 0 8px; font-variant-numeric: tabular-nums; position: relative; z-index: 1; }
@@ -1459,21 +1458,14 @@ div.md { cursor: default; }
 .ag.ok.conno .ag-tx { color: var(--ink); }
 .ult-no { color: var(--ink); }
 .resumen .no b { color: var(--ink); }
-/* Ronda atrasada: tarjeta blanca con la etiqueta roja; la hora manda por tamaño, no por color de fondo */
-.prox-hace { position: relative; z-index: 1; font-size: calc(15px * var(--ts)); font-weight: 600; margin-top: 6px; color: rgba(255, 255, 255, .9); }
-html:not([data-tarde]) .prox-card.tarde, html[data-tarde="d"] .prox-card.tarde { background: var(--surface); color: var(--ink); box-shadow: var(--sombra-suave); }
-html:not([data-tarde]) .prox-card.tarde .prox-k, html[data-tarde="d"] .prox-card.tarde .prox-k { justify-self: start; padding: 5px 12px; border-radius: 999px; background: var(--bad-bg); color: var(--bad); font-weight: 600; font-size: calc(14.5px * var(--ts)); }
-html:not([data-tarde]) .prox-card.tarde .prox-t, html[data-tarde="d"] .prox-card.tarde .prox-t { margin-top: 10px; }
-html:not([data-tarde]) .prox-card.tarde .prox-n, html[data-tarde="d"] .prox-card.tarde .prox-n { color: var(--ink); max-width: none; }
-html:not([data-tarde]) .prox-card.tarde .prox-hace, html[data-tarde="d"] .prox-card.tarde .prox-hace { color: var(--bad); }
-/* Alternativas para comparar (se eligen con ?tarde=a|b|c): a = roja entera, b = etiqueta sobre violeta, c = indicador lateral */
-html[data-tarde="b"] .prox-card.tarde { background: var(--uva); }
-html[data-tarde="b"] .prox-card.tarde .prox-k { justify-self: start; padding: 5px 12px; border-radius: 999px; background: #fff; color: var(--bad); font-weight: 600; font-size: calc(14.5px * var(--ts)); }
-html[data-tarde="b"] .prox-card.tarde .prox-t { margin-top: 10px; }
-html[data-tarde="c"] .prox-card.tarde { background: var(--surface); color: var(--ink); box-shadow: var(--sombra-suave); border-left: 8px solid var(--bad); border-radius: 12px 28px 28px 12px; }
-html[data-tarde="c"] .prox-card.tarde .prox-k { color: var(--bad); font-weight: 600; }
-html[data-tarde="c"] .prox-card.tarde .prox-n { color: var(--ink); max-width: none; }
-html[data-tarde="c"] .prox-card.tarde .prox-hace { color: var(--ink-2); font-weight: 500; }
+/* Ronda atrasada (opción elegida el 8/12): la tarjeta sigue violeta; avisa la etiqueta blanca con texto rojo y el tiempo de atraso va grande, al lado de la hora */
+.prox-card.tarde { background: var(--uva); }
+.prox-card.tarde .prox-k { display: inline-flex; align-items: center; gap: 7px; justify-self: start; padding: 7px 14px 7px 11px; border-radius: 999px; background: #fff; color: var(--bad); font-weight: 700; font-size: calc(16px * var(--ts)); }
+.prox-card.tarde .prox-k svg { width: 19px; height: 19px; flex: none; }
+.prox-fila { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; position: relative; z-index: 1; }
+.prox-card.tarde .prox-fila { margin-top: 10px; }
+.prox-hace { font-size: calc(22px * var(--ts)); font-weight: 600; letter-spacing: -.01em; color: #fff; margin-bottom: 8px; }
+.prox-card.tarde .prox-n { max-width: none; }
 /* Aviso de tomas con dos registros */
 .revisar { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin: 0 0 16px; padding: 14px 16px; border-radius: 20px; background: var(--bad-bg); color: var(--bad); }
 .revisar b { display: block; font-weight: 600; font-size: calc(16px * var(--ts)); color: var(--ink); }
@@ -1521,3 +1513,13 @@ html.zoom-alto .hrow .hh small { display: inline; margin-left: 8px; }
 .ver { flex-wrap: wrap; }
 .ver.sel { box-shadow: inset 0 0 0 2px var(--uva); background: var(--uva-suave); }
 .ver .btn { flex: 0 0 auto; }
+
+/* Datos sin actualizar: franja arriba de Hoy (mismo lenguaje que la de demostración) */
+.sync-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 0 0 16px; padding: 14px 14px 14px 16px; border-radius: 20px; background: var(--warn-bg); color: var(--warn); }
+.sync-bar > svg { flex: none; align-self: flex-start; margin-top: 2px; }
+.sync-bar .grow { flex: 1; min-width: 200px; }
+.sync-bar b { display: block; font-weight: 600; font-size: calc(16px * var(--ts)); color: var(--ink); }
+.sync-bar small { display: block; font-size: calc(14.5px * var(--ts)); line-height: 1.4; color: var(--ink-2); }
+.sync-bar button { min-height: 48px; padding: 0 16px; border-radius: 999px; background: #fff; color: var(--ink); font-weight: 600; font-size: calc(15px * var(--ts)); }
+.sync-bar button:disabled { opacity: .6; }
+.al-sin { margin: 18px 0 0; max-width: 32ch; font-size: calc(15px * var(--ts)); line-height: 1.4; color: rgba(255, 255, 255, .86); }

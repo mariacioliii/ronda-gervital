@@ -47,17 +47,23 @@ const Nativa = {
     }
     return lista.sort((a, b) => a.at - b.at).slice(0, 60);
   },
-  /* Con qué preguntar al servidor desde la alarma (solo lectura de lo que cambió desde ahora) */
-  consulta() { return Nube.activa ? { url: NUBE.url, key: NUBE.key, clave: Nube.clave, desde: Nube.seq } : null; },
+  /* Con qué preguntar al servidor desde el celular con la app cerrada (solo lectura): qué rondas siguen con tomas sin registrar.
+     «sucio» = este celular tiene cambios sin subir; mientras tanto vale su propia lista y no la del servidor. */
+  consulta() {
+    if (!Nube.activa) return null;
+    if (Nube.token && !Nube.v1) return { url: NUBE.url, key: NUBE.key, token: Nube.token, sucio: Nube.pendientes().size > 0 };
+    return { url: NUBE.url, key: NUBE.key, clave: Nube.clave, desde: Nube.seq };
+  },
 
   async programar(forzar) {
     if (!this.activa || typeof listo === "undefined" || !listo) return;
     try { this.revisarPospuesta(); } catch (e) {}
     let lista;
     try { lista = this.calcular(); } catch (e) { return; }
-    const firma = JSON.stringify(lista);
+    const check = this.consulta();
+    const firma = JSON.stringify([lista, check && [check.token, check.sucio]]);
     if (!forzar && firma === this.ultima) return;
-    try { await this.plugin.schedule({ alarms: lista, check: this.consulta() }); this.ultima = firma; } catch (e) { console.warn("RondaAlarma", e); }
+    try { await this.plugin.schedule({ alarms: lista, check }); this.ultima = firma; } catch (e) { console.warn("RondaAlarma", e); }
   },
 
   parar() { if (this.activa) this.plugin.stop().catch(() => {}); },

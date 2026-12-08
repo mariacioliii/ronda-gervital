@@ -40,10 +40,28 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           mkdir -p ../salida
           cp app/build/outputs/apk/debug/app-debug.apk ../salida/ronda-gervital.apk
+      # «Ronda · Prueba»: otra app (uy.gervital.ronda.prueba) que se instala al lado de la publicada y usa solo el entorno de pruebas.
+      - name: Compilar «Ronda · Prueba»
+        env:
+          RONDA_PRUEBA: "1"
+        run: |
+          npm run sync
+          cd android
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../salida/ronda-prueba.apk
+      - name: Publicar «Ronda · Prueba» (enlace directo, no toca la app publicada)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ronda-prueba --yes --cleanup-tag || true
+          gh release create ronda-prueba salida/ronda-prueba.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Ronda · Prueba (compilación ${GITHUB_RUN_NUMBER})" \
+            --notes "App de prueba, independiente de Ronda. Se instala al lado de la app publicada, usa solo el entorno de pruebas y datos ficticios. No usar con medicación real."
       - uses: actions/upload-artifact@v4
         with:
           name: ronda-gervital-apk
-          path: android-app/salida/ronda-gervital.apk
+          path: android-app/salida/*.apk
       # Las ramas de trabajo (claude/**) solo compilan y dejan el APK como archivo de la corrida, para probarlo antes.
       # El APK que descarga el equipo (android-latest) se reemplaza únicamente cuando el commit lo pide con [publicar-apk].
       - name: Publicar para descargar desde el celular
