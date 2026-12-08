@@ -19,7 +19,7 @@ const Nube = {
   get activa() { return this.disponible && !!this.clave; },
   get seq() { return +(lsGet("ronda-seq") || 0); },
   cola() { try { return JSON.parse(lsGet("ronda-cola") || "{}"); } catch (e) { return {}; } },
-  guardarCola(c) { lsSet("ronda-cola", JSON.stringify(c)); },
+  guardarCola(c) { lsSet("ronda-cola", JSON.stringify(c)); this._pend = null; },
 
   async rpc(fn, args) {
     if (DEMO) throw new Error("demo"); // la demostración nunca habla con el servidor
@@ -70,6 +70,21 @@ const Nube = {
     }
     return res;
   },
+  /* Baja lo que cambió. Con sesión usa la función nueva; si el servidor todavía no la tiene, la anterior. */
+  async bajar(desde) {
+    if (this.token && !this.v1) {
+      try { return await this.rpc("ronda_bajar2", { p_token: this.token, p_desde: desde }); }
+      catch (e) {
+        if (e.status === 404) this.v1 = true;
+        else { if (String(e.message).includes("sesion vencida")) e.sesion = true; throw e; }
+      }
+    }
+    return this.rpc("ronda_bajar", { p_clave: this.clave, p_desde: desde });
+  },
+  /* Qué está guardado en este celular y todavía no llegó al servidor */
+  _pend: null,
+  pendientes() { if (!this._pend) this._pend = new Set(Object.keys(this.cola())); return this._pend; },
+  sinEnviar(tienda, id) { return this.activa && this.pendientes().has(`${tienda}|${id}`); },
   async sincronizar() {
     if (!this.activa || this._corriendo || !navigator.onLine) { if (this.activa && !navigator.onLine) this.estado = "sinred"; return; }
     this._corriendo = true;
@@ -101,7 +116,7 @@ const Nube = {
       }
       let filas;
       do {
-        filas = await this.rpc("ronda_bajar", { p_clave: this.clave, p_desde: this.seq });
+        filas = await this.bajar(this.seq);
         const pend = this.cola();
         for (const f of filas) {
           lsSet("ronda-seq", String(f.seq));
@@ -116,19 +131,23 @@ const Nube = {
           cambios++;
         }
       } while (filas.length >= 5000);
-      if (cambios) {
+      const antes = this.estado;
+      if (cambios || antes !== "ok") {
         const uid = S.user?.id;
         await loadAll();
         S.user = uid ? staffById(uid) || null : null;
         if (uid && !S.user) ui = UI0();
         if (listo && !ui.sheet && !isTyping()) render();
       }
-      if (this.avisoConflicto && listo && S.user) { const n = this.avisoConflicto; this.avisoConflicto = 0; toast(n === 1 ? "Otra persona ya había registrado una toma. Quedó marcada para revisar." : `Otra persona ya había registrado ${n} tomas. Quedaron marcadas para revisar.`, false, "info"); }
-      this.estado = "ok"; this.ultima = Date.now();
+      if (this.avisoConflicto && listo && S.user) { const n = this.avisoConflicto; this.avisoConflicto = 0; toast(enConflicto().some(dobleDada) ? (esAdmin() ? "Posible doble toma: otra persona ya la había registrado como dada. Falta tu revisión." : "Posible doble toma: otra persona ya la había registrado como dada. Avisá a coordinación.") : n === 1 ? "Otra persona ya había registrado una toma. Quedó marcada para revisar." : `Otra persona ya había registrado ${n} tomas. Quedaron marcadas para revisar.`, false, "info"); }
+      this.estado = "ok"; this.ultima = Date.now(); lsSet("ronda-ultima", String(this.ultima));
+      if (antes !== "ok" && listo && !ui.sheet && !isTyping()) render();
     } catch (e) {
       if (e.sesion) { this.estado = "error"; this._corriendo = false; cerrarPorSesion(); return; }
+      const antes = this.estado;
       this.estado = e.status ? "error" : "sinred";
       console.warn("sincronizar", e);
+      if (antes !== this.estado && listo && !ui.sheet && !isTyping()) render();
     } finally { this._corriendo = false; }
   },
 
@@ -171,11 +190,13 @@ const Nube = {
       try { r = await this.rpc("ronda_entrar2", { p_usuario: usuario, p_pass: pass }); }
       catch (e) { if (e.status !== 404) throw e; r = await this.rpc("ronda_entrar", { p_usuario: usuario, p_pass: pass }); }
     } catch (e) { throw new Error(e.status ? (String(e.message).includes("muchos") ? "muchos" : "error") : "red"); }
-    if (!r || !r.clave) throw new Error("datos");
+    /* Con sesión el servidor ya no entrega la clave del centro, solo su identificador */
+    const centro = r && (r.clave || r.centro);
+    if (!centro) throw new Error("datos");
     if (r.token) { lsSet("ronda-token", r.token); this.v1 = false; } else lsDel("ronda-token");
-    if (r.clave !== this.clave) {
+    if (centro !== this.clave) {
       await DB.clearAll();
-      lsSet("ronda-centro", r.clave); lsSet("ronda-seq", "0"); this.guardarCola({});
+      lsSet("ronda-centro", centro); lsSet("ronda-seq", "0"); this.guardarCola({});
     }
     await loadAll();
     /* Si este celular perdió sus datos guardados (el navegador los borró) pero conserva el contador,
@@ -201,7 +222,7 @@ const Nube = {
         catch (e) { if (e.status !== 404) throw e; this.v1 = true; }
       }
       await this.rpc("ronda_cuenta_guardar", { p_clave: this.clave, ...args });
-    } catch (e) { const m = String(e.message); throw new Error(m.includes("ocupado") ? "ocupado" : m.includes("corta") ? "corta" : m.includes("permiso") ? "permiso" : m.includes("sesion") ? "sesion" : e.status ? "error" : "red"); }
+    } catch (e) { const m = String(e.message); throw new Error(m.includes("ocupado") ? "ocupado" : m.includes("corta") ? "corta" : m.includes("comun") ? "comun" : m.includes("permiso") ? "permiso" : m.includes("sesion") ? "sesion" : e.status ? "error" : "red"); }
   },
   async cambiarPass(usuario, actual, nueva) {
     let ok;
@@ -211,7 +232,7 @@ const Nube = {
         catch (e) { if (e.status !== 404) throw e; this.v1 = true; }
       }
       if (ok === undefined) ok = await this.rpc("ronda_cambiar_pass", { p_usuario: usuario, p_actual: actual, p_nueva: nueva });
-    } catch (e) { throw new Error(String(e.message).includes("muchos") ? "muchos" : e.status ? "error" : "red"); }
+    } catch (e) { const m = String(e.message); throw new Error(m.includes("muchos") ? "muchos" : m.includes("comun") ? "comun" : m.includes("corta") ? "corta" : e.status ? "error" : "red"); }
     if (!ok) throw new Error("actual");
   },
   salir() { this.cerrarSesion(); lsDel("ronda-centro"); lsDel("ronda-seq"); lsDel("ronda-cola"); this.estado = "off"; },
@@ -234,16 +255,23 @@ const Nube = {
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(NUBE.vapid) });
-    await this.rpc("ronda_suscribir", { p_clave: this.clave, p_sub: sub.toJSON(), p_staff: S.user?.id || null });
+    await this.conSesion("ronda_suscribir2", { p_sub: sub.toJSON() }, "ronda_suscribir", { p_sub: sub.toJSON(), p_staff: S.user?.id || null });
     lsSet("ronda-avisos", "1");
   },
   async desactivarAvisos() {
     const sub = await this.suscripcion();
-    if (sub) { await this.rpc("ronda_desuscribir", { p_clave: this.clave, p_endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+    if (sub) { await this.conSesion("ronda_desuscribir2", { p_endpoint: sub.endpoint }, "ronda_desuscribir", { p_endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
     lsDel("ronda-avisos");
   },
+  async conSesion(fn2, a2, fn1, a1) {
+    if (this.token && !this.v1) {
+      try { return await this.rpc(fn2, { p_token: this.token, ...a2 }); }
+      catch (e) { if (e.status !== 404) throw e; this.v1 = true; }
+    }
+    return this.rpc(fn1, { p_clave: this.clave, ...a1 });
+  },
   probarAvisos(espera = 12) {
-    return fetch(`${NUBE.url}/functions/v1/ronda-avisos`, { method: "POST", keepalive: true, headers: { apikey: NUBE.key, "Content-Type": "application/json" }, body: JSON.stringify({ prueba: true, clave: this.clave, espera }) });
+    return fetch(`${NUBE.url}/functions/v1/ronda-avisos`, { method: "POST", keepalive: true, headers: { apikey: NUBE.key, "Content-Type": "application/json" }, body: JSON.stringify({ prueba: true, clave: this.clave, token: this.token, espera }) });
   },
 };
 

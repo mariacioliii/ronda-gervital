@@ -174,6 +174,7 @@ const A = {
       const u = staffById(sid);
       if (!u || u.activo === false) throw new Error("datos");
       iniciarSesion(u);
+      if (pass.length < PASS_MIN) setTimeout(() => toast(`Tu contraseña tiene menos de ${PASS_MIN} caracteres. Cambiala cuando puedas en Perfil.`, false, "info"), 600);
     } catch (e) {
       ui.loginErr = e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : e.message === "muchos" ? "Demasiados intentos. Esperá unos minutos." : e.message === "datos" ? "Usuario o contraseña incorrectos." : "No se pudo entrar. Probá de nuevo.";
       try { navigator.vibrate && navigator.vibrate(120); } catch (er) {}
@@ -185,6 +186,7 @@ const A = {
     if (!nombre || !usuario || !pass) { ui.loginErr = "Completá los tres datos."; return; }
     if (!/^[a-z0-9._-]{3,}$/.test(usuario)) { ui.loginErr = "El usuario va sin espacios ni tildes (mínimo 3 letras)."; return; }
     if (pass.length < PASS_MIN) { ui.loginErr = `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.`; return; }
+    if (passDebil(pass, usuario)) { ui.loginErr = PASS_COMUN; return; }
     ui.ocupado = true; ui.loginErr = null; render();
     try {
       const u = { id: uid("u-"), nombre, usuario, rol: "", admin: true, activo: true, creado: Date.now() };
@@ -214,8 +216,9 @@ const A = {
     const s = d.s;
     if (s === "editreg") {
       const t = tomaPorId(d.id); const r = t.r;
-      if (r?.conflicto?.length) { ui.form = null; openSheet("conflicto", { id: d.id }); return; }
+      if (r?.conflicto?.length) { ui.form = { res: "", i: "", nota: "" }; openSheet("conflicto", { id: d.id }); return; }
       ui.form = { estado: r?.estado === "nodada" ? "nodada" : "dada", horaReal: r?.horaReal || (t.fecha === today() ? nowHM() : t.hora), motivo: r?.motivo || "", nota: r?.nota || "" };
+    } else if (s === "conflicto") { ui.form = { res: "", i: "", nota: "" };
     } else if (s === "nodio" || s === "cuando") {
       ui.form = { motivo: "", nota: "", horaReal: "" };
     } else if (s === "miembro") {
@@ -318,7 +321,15 @@ const A = {
     const t = tomaPorId(d.id);
     resolverConflicto(d.id, +d.i);
     ui.sheet = null; marcarRecien([d.id]);
-    toast(`Listo: quedó un solo registro de ${t.m.nombre} de ${primerNombre(t.p.nombre)}`, true);
+    toast(`Se conservó un registro de ${t.m.nombre} de ${primerNombre(t.p.nombre)}. El otro quedó en la historia.`, true);
+  },
+  /* Posible doble toma: solo coordinación cierra la revisión, diciendo qué pasó */
+  revisionGuardar(d) {
+    const f = ui.form || {}; const t = tomaPorId(d.id);
+    if (!esAdmin() || !f.res || (f.res === "una" && f.i === "")) return;
+    if (!revisarDoble(d.id, f.res, f.res === "una" ? +f.i : -1, f.nota)) return;
+    ui.sheet = null; ui.form = null; marcarRecien([d.id]);
+    toast(f.res === "dos" ? `Revisión guardada: quedaron registradas dos tomas de ${t.m.nombre} de ${primerNombre(t.p.nombre)}` : `Revisión guardada: fue una sola toma de ${t.m.nombre} de ${primerNombre(t.p.nombre)}`);
   },
   verConflictos() { ui.hf = { rango: "30", pid: "", estado: "conflicto" }; goTab("historial"); },
   undo() { if (undo()) { ui.toast = null; clearTimeout(toastTimer); toast("Se deshizo el cambio"); } },
@@ -400,12 +411,13 @@ const A = {
     if (!/^[a-z0-9._-]{3,}$/.test(usuario)) { ui.uErr = "El usuario va sin espacios ni tildes (mínimo 3 letras)."; return; }
     if (S.staff.some((x) => x.id !== u.id && (x.usuario || "") === usuario)) { ui.uErr = "Ese usuario ya existe. Elegí otro."; return; }
     if ((u._nuevo || u.pass) && (u.pass || "").length < PASS_MIN) { ui.uErr = `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.`; return; }
+    if (u.pass && passDebil(u.pass, usuario)) { ui.uErr = PASS_COMUN; return; }
     const prev = u._nuevo ? null : staffById(u.id);
     const out = { ...(prev || {}), id: u.id || uid("u-"), nombre: u.nombre.trim(), usuario, rol: prev?.rol || "", admin: !!u.admin, activo: u.activo !== false, creado: prev?.creado || Date.now() };
     delete out.pin; delete out.salt; delete out.cambiarPin; delete out.ejemplo; delete out.pass; delete out._nuevo;
     ui.ocupado = true; ui.uErr = null; render();
     try { await Nube.cuentaGuardar(out.id, usuario, u.pass || null, out.activo); }
-    catch (e) { ui.ocupado = false; if (e.message === "sesion") { cerrarPorSesion(); return; } ui.uErr = e.message === "ocupado" ? "Ese usuario ya existe. Elegí otro." : e.message === "permiso" ? "Solo quien administra puede crear o cambiar usuarios." : e.message === "corta" ? `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.` : e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : "No se pudo guardar. Probá de nuevo."; return; }
+    catch (e) { ui.ocupado = false; if (e.message === "sesion") { cerrarPorSesion(); return; } ui.uErr = e.message === "ocupado" ? "Ese usuario ya existe. Elegí otro." : e.message === "permiso" ? "Solo quien administra puede crear o cambiar usuarios." : e.message === "corta" ? `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.` : e.message === "comun" ? PASS_COMUN : e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : "No se pudo guardar. Probá de nuevo."; return; }
     ui.ocupado = false;
     saveStaff(out);
     if (out.id === S.user.id) S.user = out;
@@ -415,17 +427,18 @@ const A = {
   },
   async credCompartir() {
     const c = ui.form?.creado; if (!c) return;
-    const txt = `Ronda · Gervital\n${location.origin}${location.pathname}\nUsuario: ${c.usuario}\nContraseña: ${c.pass}`;
+    const txt = `Ronda · Gervital\n${location.origin}${location.pathname}\nUsuario: ${c.usuario}\nContraseña: ${c.pass}\nLa primera vez que entres, cambiala en Perfil por una que solo sepas vos.`;
     try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
     try { await navigator.clipboard.writeText(txt); toast("Copiado. Pegalo en WhatsApp."); } catch (e) {}
   },
   async guardarPin() {
     const f = ui.form;
     if ((f.nuevo || "").length < PASS_MIN) { ui.pinErr = `La nueva tiene que tener al menos ${PASS_MIN} caracteres.`; return; }
+    if (passDebil(f.nuevo, S.user.usuario)) { ui.pinErr = PASS_COMUN; return; }
     if (DEMO) { ui.sheet = null; ui.form = null; toast("En la demostración no se cambian contraseñas"); return; }
     ui.ocupado = true; ui.pinErr = null; render();
     try { await Nube.cambiarPass(S.user.usuario, f.actual || "", f.nuevo); }
-    catch (e) { ui.ocupado = false; ui.pinErr = e.message === "actual" ? "La contraseña actual no es correcta." : e.message === "muchos" ? "Demasiados intentos. Esperá unos minutos." : e.message === "red" ? "No hay internet." : "No se pudo cambiar."; return; }
+    catch (e) { ui.ocupado = false; ui.pinErr = e.message === "actual" ? "La contraseña actual no es correcta." : e.message === "comun" ? PASS_COMUN : e.message === "corta" ? `La nueva tiene que tener al menos ${PASS_MIN} caracteres.` : e.message === "muchos" ? "Demasiados intentos. Esperá unos minutos." : e.message === "red" ? "No hay internet." : "No se pudo cambiar."; return; }
     ui.ocupado = false; ui.sheet = null; ui.form = null;
     toast("Contraseña cambiada");
   },
@@ -680,7 +693,16 @@ function ruedaLeer(c) {
 }
 /* La rueda va de 5 en 5 minutos */
 function horaRueda(v) { const [h, mi] = (normHora(v) || "12:00").split(":").map(Number); const r = Math.min(55, Math.round(mi / 5) * 5); return `${pad(h)}:${pad(r)}`; }
-const PASS_MIN = 6;
+const PASS_MIN = 8;
+/* Mismo criterio que el servidor: 8 o más, sin reglas de símbolos, y fuera las más fáciles de adivinar. El servidor decide. */
+const PASS_AYUDA = "Mínimo 8 caracteres. Sirve una frase corta, con espacios, como «casa verde 42».";
+const PASS_COMUN = "Esa contraseña es muy fácil de adivinar. Probá con una frase corta, como «casa verde 42».";
+function passDebil(p, usuario) {
+  const x = String(p || "").toLowerCase(), u = String(usuario || "").toLowerCase();
+  return /^(.)\1+$/.test(x) || "0123456789012345678909876543210987654321".includes(x) || "abcdefghijklmnopqrstuvwxyz".includes(x) || "qwertyuiopasdfghjklñzxcvbnm".includes(x)
+    || ["password", "password1", "contraseña", "contrasena", "gervital", "gervital1", "gervital123", "ronda123", "ronda1234", "12341234", "12121212", "admin123", "admin1234", "hola1234"].includes(x)
+    || (u.length >= 3 && (x === u || x === u + u || (x.startsWith(u) && x.length <= u.length + 4 && /^[0-9]*$/.test(x.slice(u.length)))));
+}
 /* En la demostración, si hoy es fin de semana se muestra el lunes (el centro no abre sábado ni domingo) */
 function diaDemo() { const wd = new Date().getDay(); return wd === 6 ? 2880 : wd === 0 ? 1440 : 0; }
 let rdTimer;
@@ -702,7 +724,8 @@ window.addEventListener("scroll", () => { const t = $(".topbar"); if (t) t.class
 document.addEventListener("click", (ev) => { if (ev.target.closest("#vista")) Vista.toggle(); });
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(true); });
-window.addEventListener("online", () => Nube.sincronizar());
+window.addEventListener("online", () => { Nube.sincronizar().then(() => { if (listo && !ui.sheet && !isTyping()) render(); }); });
+window.addEventListener("offline", () => { if (Nube.activa) Nube.estado = "sinred"; if (listo && !ui.sheet && !isTyping()) render(); });
 
 /* ---------- Reloj ---------- */
 function tick(force) {

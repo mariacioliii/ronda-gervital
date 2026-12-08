@@ -1514,3 +1514,10 @@ html.zoom-alto .tab { font-size: calc(8.5px * var(--ts)); }
 html.zoom-alto .hrow { grid-template-columns: 1fr auto; }
 html.zoom-alto .hrow .hh { grid-column: 1 / -1; }
 html.zoom-alto .hrow .hh small { display: inline; margin-left: 8px; }
+
+/* Revisión de una posible doble toma (solo coordinación) */
+.opt .ot { display: grid; gap: 2px; }
+.opt .ot small { font-weight: 400; font-size: calc(14.5px * var(--ts)); color: var(--ink-2); }
+.ver { flex-wrap: wrap; }
+.ver.sel { box-shadow: inset 0 0 0 2px var(--uva); background: var(--uva-suave); }
+.ver .btn { flex: 0 0 auto; }

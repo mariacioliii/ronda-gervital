@@ -104,6 +104,20 @@ function resolverConflicto(id, i) {
   return r;
 }
 const enConflicto = () => [...S.reg.values()].filter((r) => r.conflicto?.length);
+/* Posible doble toma: los dos registros dicen «la tomó». Puede ser la misma toma anotada dos veces o dos tomas de verdad.
+   Ronda no lo sabe, así que no deja cerrarlo eligiendo un registro: queda abierto hasta que coordinación diga qué pasó. */
+const dobleDada = (r) => !!r && r.estado === "dada" && (r.conflicto || []).some((c) => !c.borrado && c.estado === "dada");
+function revisarDoble(id, resultado, i, nota) {
+  const prev = S.reg.get(id); if (!prev || !dobleDada(prev) || !esAdmin()) return null;
+  const { conflicto, ...base } = prev;
+  const revision = { resultado, por: S.user?.id, ts: Date.now(), nota: (nota || "").trim() };
+  const ed = { por: S.user?.id, ts: Date.now(), accion: "revision", resultado, nota: revision.nota, antes: huella(prev), descartado: resultado === "dos" ? [] : i < 0 ? conflicto : [huella(prev), ...conflicto.filter((_, k) => k !== i)] };
+  let r = { ...base, revision, ediciones: [...(prev.ediciones || []), ed] };
+  if (resultado === "dos") r.doble = conflicto.filter((c) => !c.borrado && c.estado === "dada").map((c) => ({ por: c.por, estado: "dada", horaReal: c.horaReal || "", ts: c.tsCel || c.ts || null }));
+  else if (i >= 0) { const c = conflicto[i]; r = { ...r, horaReal: c.horaReal ?? r.horaReal, nota: c.nota || "", por: c.por || r.por, ts: c.tsCel || c.ts || r.ts }; }
+  S.reg.set(id, r); persist("registros", r);
+  return r;
+}
 
 function setAusencia(fecha, pid, on, motivo = "") {
   const id = `${fecha}|${pid}`;

@@ -104,8 +104,11 @@ function vDemoBar() {
 }
 /* Tomas con dos registros distintos (dos celulares sin verse): se avisa arriba de Hoy hasta que alguien las revise */
 function vConflictos() {
-  const n = enConflicto().length; if (!n) return "";
-  return `<button class="revisar" data-act="verConflictos">${ic("alert", "s")}<span class="grow"><b>${n === 1 ? "Una toma tiene dos registros distintos" : `${n} tomas tienen dos registros distintos`}</b><small>Tocá para revisar cuál vale</small></span>${ic("chevR", "s")}</button>`;
+  const todos = enConflicto(); if (!todos.length) return "";
+  const dobles = todos.filter(dobleDada).length, n = todos.length - dobles;
+  const fila = (titulo, bajada) => `<button class="revisar" data-act="verConflictos">${ic("alert", "s")}<span class="grow"><b>${titulo}</b><small>${bajada}</small></span>${ic("chevR", "s")}</button>`;
+  return (dobles ? fila(dobles === 1 ? "Posible doble toma" : `${dobles} posibles dobles tomas`, esAdmin() ? "Falta tu revisión como coordinación" : "Avisá a coordinación. Queda abierto hasta que lo revise.") : "")
+    + (n ? fila(n === 1 ? "Una toma tiene dos registros distintos" : `${n} tomas tienen dos registros distintos`, "Tocá para revisar cuál se conserva") : "");
 }
 /* Quién está registrando: en un celular compartido puede haber quedado abierta la sesión de otra persona */
 function vQuien() { return DEMO || !S.user ? "" : `<p class="quien-reg">Registra <b>${esc(S.user.nombre)}</b><button class="link small" data-act="logout">No soy yo</button></p>`; }
@@ -194,7 +197,7 @@ function vPaciente(g, st, i) {
     if (ya) tag += `<span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>`;
     const hecho = e === "dada" || e === "nodada";
     const conf = !!t.r?.conflicto?.length;
-    const fin = hecho ? `<span class="md-st ${e}">${ic(e === "dada" ? "check" : "nodio", "s")}${e === "dada" ? "La tomó " + esc(t.r?.horaReal || "") : "No la tomó"} · ${esc(primerNombre(staffNombre(t.r?.por)))}</span>${conf ? `<span class="tg bad">Dos registros</span>` : ""}<span class="md-edit">${conf ? "Revisar" : "Corregir"}</span>` : tag;
+    const fin = hecho ? `<span class="md-st ${e}">${ic(e === "dada" ? "check" : "nodio", "s")}${e === "dada" ? "La tomó " + esc(t.r?.horaReal || "") : "No la tomó"} · ${esc(primerNombre(staffNombre(t.r?.por)))}</span>${conf ? `<span class="tg bad">${dobleDada(t.r) ? "Posible doble toma" : "Dos registros"}</span>` : t.r?.revision?.resultado === "dos" ? `<span class="tg bad">Dos tomas registradas</span>` : ""}<span class="md-edit">${conf ? (dobleDada(t.r) && !esAdmin() ? "Ver" : "Revisar") : "Corregir"}</span>` : tag;
     const cuerpo = `<span class="md-b"><span class="md-n"><b>${esc(t.m.nombre)}</b>${t.m.dosis ? ` <span>${esc(t.m.dosis)}</span>` : ""}</span>${t.m.indicacion ? `<span class="md-i">${esc(t.m.indicacion)}</span>` : ""}${fin ? `<span class="md-f">${fin}</span>` : ""}</span>`;
     /* Un remedio registrado se toca para corregirlo. Uno pendiente solo se toca cuando hay varios (para registrar ese solo);
        si es el único, las acciones son los tres botones de abajo. Nunca queda registrado sin confirmar. */
@@ -365,7 +368,7 @@ function vHistorial() {
       return `<div class="hdia"><h2 class="h3">${esc(fechaRel(f))}</h2><span class="faint small">${f === today() ? esc(fechaLarga(f)) : ""}</span></div>
       <div class="list">${del.map((x) => x.e === "ausencia"
         ? `<div class="hrow"><span class="hh">—</span><span><b>${esc(x.p.nombre)}</b><div class="x">${x.a.motivo ? esc(x.a.motivo) + " · " : ""}marcó ${esc(primerNombre(staffNombre(x.a.por)))}</div></span><span class="st ausencia">No vino</span></div>`
-        : `<button class="hrow" data-act="sheet" data-s="editreg" data-id="${x.id}"><span class="hh">${esc(x.hora)}${x.r?.horaReal && x.r.horaReal !== x.hora ? `<small>a las ${esc(x.r.horaReal)}</small>` : ""}</span><span><b>${esc(x.p.nombre)}</b><div class="x">${esc(x.m.nombre)} ${esc(x.m.dosis || "")}${x.r?.por ? ` · ${esc(primerNombre(staffNombre(x.r.por)))}` : ""}${x.r?.motivo ? ` · ${esc(x.r.motivo)}` : ""}${x.r?.ediciones?.length ? " · corregida" : ""}</div></span>${x.r?.conflicto?.length ? `<span class="st conflicto">Dos registros</span>` : `<span class="st ${x.e}">${ESTADO_TXT[x.e]}</span>`}</button>`).join("")}</div>`;
+        : `<button class="hrow" data-act="sheet" data-s="editreg" data-id="${x.id}"><span class="hh">${esc(x.hora)}${x.r?.horaReal && x.r.horaReal !== x.hora ? `<small>a las ${esc(x.r.horaReal)}</small>` : ""}</span><span><b>${esc(x.p.nombre)}</b><div class="x">${esc(x.m.nombre)} ${esc(x.m.dosis || "")}${x.r?.por ? ` · ${esc(primerNombre(staffNombre(x.r.por)))}` : ""}${x.r?.motivo ? ` · ${esc(x.r.motivo)}` : ""}${x.r?.ediciones?.length ? " · corregida" : ""}</div></span>${x.r?.conflicto?.length ? `<span class="st conflicto">${dobleDada(x.r) ? "Posible doble toma" : "Dos registros"}</span>` : x.r?.revision?.resultado === "dos" ? `<span class="st conflicto">Dos tomas</span>` : `<span class="st ${x.e}">${ESTADO_TXT[x.e]}</span>`}</button>`).join("")}</div>`;
     }).join("") : `<div class="empty">${ILU.historial()}<h3>No hay registros en este período</h3><p>Cuando registren tomas en Hoy, van a aparecer acá.</p></div>`}`;
 }
 
@@ -548,16 +551,38 @@ function vSheet() {
         ${f.estado === "dada" ? `<label class="field"><span>Hora en que se dio</span><input type="time" data-f="horaReal" value="${esc(f.horaReal || "")}"></label>` : ""}
         ${f.estado === "nodada" ? `<label class="field"><span>Motivo</span><select data-f="motivo"><option value="">Elegí un motivo</option>${MOTIVOS.map((m) => `<option ${f.motivo === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>` : ""}
         <label class="field"><span>Nota (opcional)</span><input type="text" data-f="nota" value="${esc(f.nota || "")}"></label>
-        ${esFinal(T.r) || ed.length ? `<div class="audit">${T.r.estado === "anulada" ? "El registro de esta toma se quitó." : `Registrada por <b>${esc(staffNombre(T.r.por))}</b>${T.r.ts ? ` el ${esc(tsTexto(T.r.ts))}` : ""}.`}${ed.map((x) => `<br>${x.accion === "anulada" ? "Registro quitado" : x.accion === "conflicto" ? "Revisada (había dos registros)" : "Corregida"} por <b>${esc(staffNombre(x.por))}</b> el ${esc(tsTexto(x.ts))} (antes: ${esc(vHuella(x.antes))}${(x.descartado || []).filter((v) => v.por !== x.antes.por || v.horaReal !== x.antes.horaReal).map((v) => `; se descartó: ${esc(vHuella(v))}`).join("")}).`).join("")}</div>` : `<div class="audit">${e === "sinreg" ? "Esta toma quedó sin registrar. Si sabés qué pasó, completalo ahora: va a quedar anotado que lo registraste más tarde." : "Todavía no se registró."}</div>`}${vQuien()}`;
+        ${esFinal(T.r) || ed.length ? `<div class="audit">${T.r.estado === "anulada" ? "El registro de esta toma se quitó." : `Registrada por <b>${esc(staffNombre(T.r.por))}</b>${T.r.ts ? ` el ${esc(tsTexto(T.r.ts))}` : ""}.`}${ed.map((x) => `<br>${x.accion === "anulada" ? "Registro quitado" : x.accion === "conflicto" ? "Revisada (había dos registros)" : x.accion === "revision" ? (x.resultado === "dos" ? "Coordinación revisó: se le dio dos veces." : "Coordinación revisó: fue una sola toma, anotada dos veces.") + (x.nota ? ` Nota: ${esc(x.nota)}.` : "") + " Revisada" : "Corregida"} por <b>${esc(staffNombre(x.por))}</b> el ${esc(tsTexto(x.ts))} (antes: ${esc(vHuella(x.antes))}${(x.descartado || []).filter((v) => v.por !== x.antes.por || v.horaReal !== x.antes.horaReal).map((v) => `; se descartó: ${esc(vHuella(v))}`).join("")}).`).join("")}</div>` : `<div class="audit">${e === "sinreg" ? "Esta toma quedó sin registrar. Si sabés qué pasó, completalo ahora: va a quedar anotado que lo registraste más tarde." : "Todavía no se registró."}</div>`}${vQuien()}`;
       acts = `${esFinal(T.r) && T.fecha === today() ? `<button class="btn danger" data-act="borrarReg" data-id="${T.id}">${ic("undo", "s")} Quitar registro</button>` : `<button class="btn line" data-act="closeSheet">Cancelar</button>`}<button class="btn" data-act="guardarEdit" data-id="${T.id}">Guardar</button>`;
       break;
     }
     case "conflicto": {
       const r = T.r; const vs = [{ i: -1, v: r }, ...(r.conflicto || []).map((v, i) => ({ i, v }))];
-      title = "Esta toma tiene dos registros"; sub = `${tname} · ${fechaRel(T.fecha)}, ronda de las ${T.hora}`;
-      body = `<p class="muted" style="margin:0 0 14px">Dos personas la registraron sin ver lo que había anotado la otra. Ronda no sabe cuál es el correcto: elegí el que vale. El otro queda guardado en la historia de esta toma.</p>
-        <div class="versiones">${vs.map(({ i, v }) => `<div class="ver"><span class="grow"><b>${esc(vHuella(v, true))}</b><small>${esc(staffNombre(v.por))}${v.tsCel || v.ts ? ` · anotado el ${esc(tsTexto(v.tsCel || v.ts))}` : ""}</small></span><button class="btn sec sm" data-act="conflictoVale" data-id="${T.id}" data-i="${i}">Vale este</button></div>`).join("")}</div>
-        ${vs.filter(({ v }) => !v.borrado && v.estado === "dada").length > 1 ? `<div class="aviso warn" style="margin-top:14px">${ic("alert")}<div>Los dos dicen que la tomó. Si puede ser que se la hayan dado dos veces, avisá a la coordinación.</div></div>` : ""}${vQuien()}`;
+      const quien = (v) => `<span class="grow"><b>${esc(vHuella(v, true))}</b><small>${esc(staffNombre(v.por))}${v.tsCel || v.ts ? ` · anotado el ${esc(tsTexto(v.tsCel || v.ts))}` : ""}</small></span>`;
+      sub = `${tname} · ${fechaRel(T.fecha)}, ronda de las ${T.hora}`;
+      if (dobleDada(r)) {
+        /* Los dos dicen «la tomó»: no se cierra eligiendo un registro. Coordinación dice qué pasó y queda escrito. */
+        title = "Posible doble toma";
+        const lista = (elegir) => `<div class="versiones">${vs.map(({ i, v }) => `<div class="ver ${elegir && String(f.i) === String(i) ? "sel" : ""}">${quien(v)}${elegir ? `<button class="btn sec sm" data-act="fSet" data-k="i" data-v="${i}" aria-pressed="${String(f.i) === String(i)}">${String(f.i) === String(i) ? ic("check", "s") + " Se conserva" : "Conservar este registro"}</button>` : ""}</div>`).join("")}</div>`;
+        if (!esAdmin()) {
+          body = `<p class="muted" style="margin:0 0 14px">Dos personas registraron que la tomó, sin ver lo que había anotado la otra.</p>${lista(false)}
+            <div class="aviso warn" style="margin-top:14px">${ic("alert")}<div><b>Avisá ahora a coordinación.</b><p>Puede ser la misma toma anotada dos veces, o puede haberse dado dos veces. Este aviso queda abierto hasta que coordinación lo revise.</p></div></div>`;
+          acts = `<button class="btn" data-act="closeSheet">Entendido</button>`;
+        } else {
+          body = `<p class="muted" style="margin:0 0 14px">Dos personas registraron que la tomó, sin ver lo que había anotado la otra. Ronda no sabe qué pasó. Hablá con las dos y dejá anotado el resultado.</p>
+            ${lista(false)}
+            <div class="eyebrow" style="margin-top:18px">¿Qué pasó?</div>
+            <div class="opts"><button class="opt" data-act="fSet" data-k="res" data-v="una" aria-pressed="${f.res === "una"}"><span class="ot"><b>Fue una sola toma</b><small>Quedó anotada dos veces.</small></span></button>
+              <button class="opt" data-act="fSet" data-k="res" data-v="dos" aria-pressed="${f.res === "dos"}"><span class="ot"><b>Se le dio dos veces</b><small>Quedan registradas las dos tomas.</small></span></button></div>
+            ${f.res === "una" ? `<div class="eyebrow" style="margin-top:18px">¿Cuál registro se conserva?</div>${lista(true)}` : ""}
+            <label class="field" style="margin-top:16px"><span>Nota de la revisión (opcional)</span><input type="text" data-f="nota" value="${esc(f.nota || "")}" maxlength="200"></label>
+            <p class="muted small" style="margin:10px 0 0">La revisión queda guardada con tu nombre, la fecha y los dos registros. No se puede borrar.</p>`;
+          acts = `<button class="btn line" data-act="closeSheet">Ahora no</button><button class="btn" data-act="revisionGuardar" data-id="${T.id}" ${f.res && (f.res === "dos" || f.i !== "") ? "" : "disabled"}>Guardar revisión</button>`;
+        }
+        break;
+      }
+      title = "Esta toma tiene dos registros distintos";
+      body = `<p class="muted" style="margin:0 0 14px">Dos personas la registraron sin ver lo que había anotado la otra. Ronda no sabe cuál es el correcto. Elegí el registro que se conserva: el otro queda guardado en la historia de esta toma.</p>
+        <div class="versiones">${vs.map(({ i, v }) => `<div class="ver">${quien(v)}<button class="btn sec sm" data-act="conflictoVale" data-id="${T.id}" data-i="${i}">Conservar este registro</button></div>`).join("")}</div>${vQuien()}`;
       acts = `<button class="btn line" data-act="closeSheet">Ahora no</button>`;
       break;
     }
@@ -599,7 +624,7 @@ function vSheet() {
       body = `
         <label class="field"><span>Nombre</span><input type="text" data-fu="nombre" value="${esc(u.nombre)}" placeholder="Ej.: Lucía Gómez"></label>
         <label class="field"><span>Usuario</span><input type="text" data-fu="usuario" value="${esc(u.usuario || "")}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Ej.: lucia"></label>
-        <label class="field"><span>${u._nuevo ? "Contraseña" : "Contraseña nueva (opcional)"}</span><input type="text" data-fu="pass" value="${esc(u.pass || "")}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${u._nuevo ? `Mínimo ${PASS_MIN} caracteres` : "Dejala vacía para no cambiarla"}"></label>
+        <label class="field"><span>${u._nuevo ? "Contraseña" : "Contraseña nueva (opcional)"}</span><input type="text" data-fu="pass" value="${esc(u.pass || "")}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${u._nuevo ? `Mínimo ${PASS_MIN} caracteres` : "Dejala vacía para no cambiarla"}"><span class="hint">${PASS_AYUDA}</span></label>
         ${u.id === S.user.id ? "" : `<button class="switch" data-act="uToggle" data-k="admin" role="switch" aria-checked="${!!u.admin}"><span class="grow"><b>Administra</b><span>Puede crear usuarios y cambiar ajustes</span></span><span class="sw"></span></button>`}
         ${u._nuevo || u.id === S.user.id ? "" : `<button class="switch" data-act="uToggle" data-k="activo" role="switch" aria-checked="${u.activo !== false}"><span class="grow"><b>Tiene acceso</b><span>Si lo apagás, no puede entrar</span></span><span class="sw"></span></button>`}
         ${ui.uErr ? `<p class="err" role="alert">${esc(ui.uErr)}</p>` : ""}`;
@@ -616,7 +641,7 @@ function vSheet() {
     case "pin":
       title = "Cambiar mi contraseña";
       body = `<label class="field"><span>Contraseña actual</span><input type="password" data-f="actual" value="${esc(f.actual || "")}" autocomplete="current-password"></label>
-        <label class="field"><span>Contraseña nueva</span><input type="password" data-f="nuevo" value="${esc(f.nuevo || "")}" autocomplete="new-password"><span class="hint">Mínimo ${PASS_MIN} caracteres.</span></label>
+        <label class="field"><span>Contraseña nueva</span><input type="password" data-f="nuevo" value="${esc(f.nuevo || "")}" autocomplete="new-password"><span class="hint">${PASS_AYUDA}</span></label>
         ${ui.pinErr ? `<p class="err" role="alert">${esc(ui.pinErr)}</p>` : ""}`;
       acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="guardarPin" ${ui.ocupado ? "disabled" : ""}>Guardar</button>`;
       break;
