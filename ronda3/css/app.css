@@ -1499,3 +1499,18 @@ html[data-letra="mayor"] .ver { flex-direction: column; align-items: stretch; }
 .demo-bar b { font-weight: 700; }
 .demo-bar { position: sticky; top: 8px; z-index: 5; }
 .toast.info, .toast.bad { border-radius: 22px; align-items: flex-start; }
+
+/* Hojas: si dos botones no entran en una línea (320 px o letra del sistema ampliada), pasan a dos renglones */
+.sheet .acts { flex-wrap: wrap; }
+.sheet .acts .btn { flex: 1 1 auto; }
+
+/* Letra del sistema muy ampliada (150 % o más): apilar en vez de cortar */
+html.zoom-alto .pc-acts { grid-template-columns: 1fr 1fr; }
+html.zoom-alto .pc-acts > :last-child { grid-column: 1 / -1; }
+html.zoom-alto .pc-acts.tarde { grid-template-columns: 1fr; }
+html.zoom-alto .sheet .acts { flex-direction: column-reverse; }
+html.zoom-alto .sheet .acts .btn { width: 100%; }
+html.zoom-alto .tab { font-size: calc(8.5px * var(--ts)); }
+html.zoom-alto .hrow { grid-template-columns: 1fr auto; }
+html.zoom-alto .hrow .hh { grid-column: 1 / -1; }
+html.zoom-alto .hrow .hh small { display: inline; margin-left: 8px; }

@@ -111,7 +111,18 @@ function renderSoft() {
 /* Tamaño de letra: lo elige cada persona en su celular */
 const LETRAS = [{ v: "normal", t: "Normal", px: 18 }, { v: "grande", t: "Grande", px: 22 }, { v: "mayor", t: "Más grande", px: 26 }];
 const letraActual = () => { const v = lsGet("ronda-letra"); return LETRAS.some((l) => l.v === v) ? v : "normal"; };
-function aplicarLetra() { document.documentElement.dataset.letra = letraActual(); const t = new URLSearchParams(location.search).get("tarde"); document.documentElement.dataset.tarde = ["a", "b", "c", "d"].includes(t) ? t : "b"; }
+/* Letra del sistema (Android: Pantalla → Tamaño de fuente). Si el celular agranda el texto 1,5 veces o más,
+   algunas filas pasan a apilarse para que ningún botón quede cortado. */
+function medirZoomSistema() {
+  try {
+    const s = document.createElement("span");
+    s.textContent = "M"; s.style.cssText = "position:absolute;visibility:hidden;left:-999px;top:0;font-size:100px;line-height:1;display:block";
+    document.body.appendChild(s); const z = s.getBoundingClientRect().height / 100; s.remove();
+    document.documentElement.classList.toggle("zoom-alto", z >= 1.45);
+  } catch (e) {}
+}
+addEventListener("resize", medirZoomSistema); document.addEventListener("visibilitychange", medirZoomSistema);
+function aplicarLetra() { medirZoomSistema(); document.documentElement.dataset.letra = letraActual(); const t = new URLSearchParams(location.search).get("tarde"); document.documentElement.dataset.tarde = ["a", "b", "c", "d"].includes(t) ? t : "b"; }
 
 const goTab = (t) => { ui.tab = t; if (t === "hoy") ui.ronda = null; ui.sub = null; ui.ficha = null; ui.sheet = null; toTop(); };
 const openSheet = (s, extra = {}) => { ui.sheet = { s, ...extra }; };
