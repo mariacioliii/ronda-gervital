@@ -1531,3 +1531,6 @@ html.zoom-alto .hrow .hh small { display: inline; margin-left: 8px; }
   .pc.falta .pc-acts { display: flex; }
 }
 @media (min-width: 400px) { .pc-acts:not(.tarde) { grid-template-columns: auto auto 1fr; } }
+
+/* Los botones de una hoja quedan siempre a la vista, aunque el contenido sea más alto que la pantalla (celular chico o letra grande) */
+.sheet .acts { position: sticky; bottom: calc(-18px - var(--safe-b)); z-index: 2; background: var(--surface); padding: 12px 0 calc(18px + var(--safe-b)); margin-bottom: calc(-18px - var(--safe-b)); margin-top: 6px; }

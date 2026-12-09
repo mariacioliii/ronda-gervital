@@ -541,7 +541,7 @@ function vSheet() {
         const Ts = sh.ids.map(tomaPorId);
         title = `¿${primerNombre(T.p.nombre)} ${Ts.length > 1 ? "tomó todo" : "la tomó"}?`; sub = `Ronda de las ${T.hora}. Queda anotado a las ${nowHM()}.`;
         body = `<div class="conf">${avatar(T.p)}<b>${esc(T.p.nombre)}</b></div><ul class="conf-l">${Ts.map((x) => { const ya = yaDadaHoy(x); return `<li><b>${esc(x.m.nombre)}</b>${x.m.dosis ? ` ${esc(x.m.dosis)}` : ""}${ya ? ` <span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>` : ""}${x.r?.estado === "anulada" && x.r.quitado ? ` <span class="tg warn">Tuvo un registro que se quitó: ${esc(vHuella(x.r.quitado.antes))} · ${esc(primerNombre(staffNombre(x.r.quitado.antes.por)))}</span>` : ""}</li>`; }).join("")}</ul>${vQuien()}`;
-        acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="darTodasOk">${ic("check", "s")} Confirmar</button>`;
+        acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="darTodasOk">${ic("check", "s")} ${Ts.length > 1 ? `Confirmar las ${Ts.length}` : "Confirmar"}</button>`;
       }
       break;
     }

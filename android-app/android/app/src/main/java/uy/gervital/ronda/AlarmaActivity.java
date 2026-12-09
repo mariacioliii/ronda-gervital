@@ -57,7 +57,7 @@ public class AlarmaActivity extends Activity {
         col.setPadding(dp(24), dp(40), dp(24), dp(24));
 
         TextView k = new TextView(this);
-        k.setText("atraso".equals(AlarmaService.tipoActual) ? "QUEDAN TOMAS SIN DAR" : "RONDA DE MEDICACIÓN");
+        k.setText("atraso".equals(AlarmaService.tipoActual) ? "RONDA ATRASADA" : "RONDA ACTUAL");
         k.setTextColor(Color.parseColor("#CDBBD1"));
         k.setTextSize(13);
         k.setLetterSpacing(0.14f);

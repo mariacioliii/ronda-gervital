@@ -200,7 +200,21 @@ const A = {
       if (String(e.message).includes("ya hay")) { ui.modo = "login"; await DB.clearAll(); Nube.salir(); await loadAll(); }
     } finally { ui.ocupado = false; }
   },
-  logout() { if (DEMO) return A.demoSalir(); Sound.stop(); S.user = null; lsDel("ronda-sesion"); Nube.cerrarSesion(); ui = UI0(); },
+  /* Al cerrar sesión no quedan nombres, remedios ni registros en el celular, salvo que haya registros sin enviar:
+     esos se conservan hasta que haya conexión, para no perderlos. Para volver a entrar siempre hace falta internet. */
+  async logout() {
+    if (DEMO) return A.demoSalir();
+    Sound.stop();
+    const nube = Nube.activa;
+    if (nube && Nube.pendientes().size && navigator.onLine) { try { await Nube.sincronizar(); } catch (e) {} }
+    const quedan = nube ? Nube.pendientes().size : 0;
+    S.user = null; lsDel("ronda-sesion"); Nube.cerrarSesion(); ui = UI0();
+    if (nube && !quedan) {
+      try { await DB.clearAll(); lsSet("ronda-seq", "0"); lsDel("ronda-ultima"); await loadAll(); } catch (e) {}
+    } else if (quedan) {
+      setTimeout(() => toast(`${quedan === 1 ? "Queda 1 registro sin enviar" : `Quedan ${quedan} registros sin enviar`}. Se guardan en este celular hasta que haya conexión.`, false, "info"), 300);
+    }
+  },
   /* Demostración */
   demoSalir() { location.href = location.pathname; },
   demoAbrir() { location.href = location.pathname + "?demo=1"; },
