@@ -311,11 +311,17 @@ const A = {
     ui.sheet = null; ui.form = null; marcarRecien([d.id]);
     toast("Registro guardado", true);
   },
+  /* Quitar un registro no es deshacer: la toma vuelve a figurar sin registrar. Pide motivo y queda a la vista en la tarjeta. */
   borrarReg(d) {
-    const t = tomaPorId(d.id);
-    anularReg(d.id); // no se borra: queda anotado quién lo quitó y qué decía
+    const t = tomaPorId(d.id); if (!t || !puedeQuitar(t)) return;
+    ui.form = { motivo: "" }; openSheet("quitar", { id: d.id });
+  },
+  quitarOk(d) {
+    const t = tomaPorId(d.id); const f = ui.form || {};
+    if (!t || !puedeQuitar(t) || !f.motivo) return;
+    anularReg(d.id, f.motivo); // no se borra: queda anotado quién lo quitó, por qué y qué decía
     ui.sheet = null; ui.form = null;
-    toast(`${t.m.nombre} de ${primerNombre(t.p.nombre)} vuelve a estar pendiente`, true);
+    toast(`Se quitó el registro de ${t.m.nombre} de ${primerNombre(t.p.nombre)}. La toma figura sin registrar, con el aviso de lo que se quitó.`, false, "info");
   },
   conflictoVale(d) {
     const t = tomaPorId(d.id);
@@ -349,8 +355,9 @@ const A = {
   },
 
   /* Personas */
-  nuevaPersona() { ui.form = { id: null, nombre: "", dias: [], notas: "", activo: true, meds: [] }; ui.formErr = null; ui.sub = "persona"; ui.ficha = null; ui.sheet = null; toTop(); },
+  nuevaPersona() { if (!puedeEditar()) return; ui.form = { id: null, nombre: "", dias: [], notas: "", activo: true, meds: [] }; ui.formErr = null; ui.sub = "persona"; ui.ficha = null; ui.sheet = null; toTop(); },
   editarPersona(d) {
+    if (!puedeEditar()) return;
     const p = persona(d.pid);
     ui.form = { ...clone(p), notas: p.notas || "", meds: medsDe(p.id).map(clone) };
     ui.formErr = null; ui.sub = "persona"; ui.ficha = null; ui.sheet = null; toTop();
@@ -382,6 +389,7 @@ const A = {
   },
   medQuitar() { const m = ui.form.med; ui.form.meds[m._i]._del = true; delete ui.form.med; ui.sheet = null; },
   guardarPersona() {
+    if (!puedeEditar()) return;
     const f = ui.form;
     if (!f.nombre.trim()) { ui.formErr = "Escribí el nombre de la persona."; toTop(); return; }
     if (!f.dias.length) { ui.formErr = "Elegí al menos un día en que viene al centro."; return; }

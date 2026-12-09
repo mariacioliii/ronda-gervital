@@ -31,7 +31,7 @@ public class AlarmaService extends Service {
     static final int NOTIF = 4242;
     static final long TOPE_MS = 10 * 60 * 1000;
     static volatile boolean sonando = false;
-    static volatile String tituloActual = "", textoActual = "", tipoActual = "ronda";
+    static volatile String tituloActual = "", textoActual = "", textoBase = "", tipoActual = "ronda", idActual = null;
 
     private MediaPlayer player;
     private Vibrator vibrator;
@@ -50,13 +50,13 @@ public class AlarmaService extends Service {
     static void posponer(Context ctx) {
         Intent s = new Intent(ctx, AlarmaService.class);
         s.setAction(POSPONER);
-        try { ctx.startService(s); } catch (Exception e) { Alarmas.posponer(ctx, tituloActual, textoActual, POSPONER_MIN); parar(ctx); }
+        try { ctx.startService(s); } catch (Exception e) { Alarmas.posponer(ctx, tituloActual, textoBase, POSPONER_MIN, idActual, tipoActual); parar(ctx); }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && POSPONER.equals(intent.getAction())) {
-            Alarmas.posponer(this, tituloActual, textoActual, POSPONER_MIN);
+            Alarmas.posponer(this, tituloActual, textoBase, POSPONER_MIN, idActual, tipoActual);
             terminar();
             return START_NOT_STICKY;
         }
@@ -67,6 +67,9 @@ public class AlarmaService extends Service {
         Alarmas.crearCanal(this);
         tituloActual = intent.getStringExtra("title") != null ? intent.getStringExtra("title") : "Ronda de medicación";
         textoActual = intent.getStringExtra("body") != null ? intent.getStringExtra("body") : "";
+        // Para posponer se guarda el texto sin la línea de «Sin conexión» (se vuelve a comprobar al sonar de nuevo) y el id de la ronda
+        textoBase = textoActual.contains("\n") ? textoActual.substring(0, textoActual.indexOf('\n')) : textoActual;
+        idActual = intent.getStringExtra("id");
         tipoActual = "atraso".equals(intent.getStringExtra("kind")) ? "atraso" : "ronda";
 
         Intent pantalla = new Intent(this, AlarmaActivity.class);

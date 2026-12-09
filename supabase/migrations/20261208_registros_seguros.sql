@@ -106,7 +106,7 @@ as $$
 declare
   ses record; c uuid; s text; d jsonb; cur record; hay boolean;
   t text; i text; dat jsonb; bor boolean; base bigint; nseq bigint; es_admin boolean; igual boolean; ms bigint;
-  est_cur text; est_new text;
+  est_cur text; est_new text; edicion_todas boolean;
   ok jsonb := '[]'; conf jsonb := '[]'; rech jsonb := '[]';
 begin
   select * into ses from public.ronda_sesion(p_token);
@@ -115,14 +115,18 @@ begin
   update public.sesiones set visto = now() where token_hash = public.ronda_hash(p_token) and visto < now() - interval '1 hour';
   if jsonb_array_length(p_docs) > 2000 then raise exception 'demasiados'; end if;
   ms := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+  -- Quién puede cambiar personas, medicamentos y horarios: coordinación, salvo que el centro lo haya abierto (cfg.edicion = 'todas')
+  edicion_todas := coalesce((select dd.data->>'edicion' from public.docs dd where dd.centro = c and dd.tienda = 'kv' and dd.id = 'cfg' and not dd.borrado), '') = 'todas';
 
   for d in select * from jsonb_array_elements(p_docs) loop
     t := d->>'tienda'; i := d->>'id'; dat := d->'data'; bor := coalesce((d->>'borrado')::boolean, false);
     base := nullif(d->>'base', '')::bigint;
     if t is null or i is null or t not in ('kv', 'staff', 'personas', 'meds', 'registros', 'ausencias') then continue; end if;
 
-    -- Los usuarios del equipo solo los cambia quien administra
-    if t = 'staff' and not es_admin then
+    -- Permisos, en el servidor (no alcanza con esconder botones en la app):
+    --   usuarios del equipo y ajustes del centro → solo coordinación
+    --   personas, medicamentos, dosis y horarios → solo coordinación, salvo que el centro lo haya abierto
+    if not es_admin and (t = 'staff' or (t = 'kv' and i = 'cfg') or (t in ('personas', 'meds') and not edicion_todas)) then
       insert into public.eventos (centro, tienda, id, staff, resultado, base, data) values (c, t, i, s, 'sin permiso', base, dat);
       rech := rech || jsonb_build_object('tienda', t, 'id', i, 'motivo', 'permiso');
       continue;
@@ -130,6 +134,16 @@ begin
 
     select * into cur from public.docs dd where dd.centro = c and dd.tienda = t and dd.id = i for update;
     hay := found;
+
+    -- Quitar un registro cerrado (la toma vuelve a figurar sin registrar): solo quien lo anotó, el mismo día, o coordinación
+    if t = 'registros' and hay and not cur.borrado and cur.data->>'estado' in ('dada', 'nodada') and not es_admin
+       and (bor or coalesce(dat->>'estado', '') = 'anulada')
+       and (coalesce(cur.data->>'porSrv', cur.data->>'por', '') <> s
+            or split_part(i, '|', 1) <> to_char(now() at time zone 'America/Montevideo', 'YYYY-MM-DD')) then
+      insert into public.eventos (centro, tienda, id, staff, resultado, base, data) values (c, t, i, s, 'sin permiso', base, dat);
+      conf := conf || jsonb_build_object('tienda', t, 'id', i, 'data', cur.data, 'seq', cur.seq, 'silencioso', true, 'motivo', 'permiso');
+      continue;
+    end if;
 
     -- Posible doble toma: el registro dice «la tomó» y el que quedó al lado también. Hasta que coordinación lo revise,
     -- nadie más puede cambiarlo ni hacer desaparecer el aviso. La revisión queda firmada por el servidor.

@@ -133,8 +133,9 @@ const Alarm = {
   disparar(kind, r, items, pospuesta) {
     this.activa = { kind, pospuesta: !!pospuesta, hora: r.hora, total: items.length, personas: new Set(items.map((t) => t.p.id)).size, nombres: [...new Set(items.map((t) => primerNombre(t.p.nombre)))] };
     Sound.play(kind);
-    notificar(`${kind === "ronda" ? "ronda" : "atraso"}-${r.hora}`, kind === "ronda" ? `Ronda de las ${r.hora}` : `Quedan tomas de las ${r.hora} sin dar`,
-      kind === "ronda" ? `${plural(this.activa.personas, "persona")} · ${plural(this.activa.total, "toma")}: ${this.activa.nombres.join(", ")}` : `${plural(this.activa.total, "toma")} atrasada${this.activa.total === 1 ? "" : "s"}: ${this.activa.nombres.join(", ")}`);
+    notificar(`${kind === "ronda" ? "ronda" : "atraso"}-${r.hora}`, kind === "ronda" ? `Ronda de las ${r.hora}` : `Ronda atrasada · ${r.hora}`,
+      /* El aviso puede verse con el celular bloqueado: lleva cantidades, nunca nombres ni remedios */
+      `${plural(this.activa.personas, "persona")} · ${plural(this.activa.total, "toma")} sin registrar. Abrí Ronda para verlas.`);
     render();
   },
   probar(kind) {

@@ -111,6 +111,8 @@ const Nube = {
           await DB.put(x.tienda, { ...x.data, _seq: x.seq }); cambios++;
         }
         for (const x of res.rechazados) delete ahora[`${x.tienda}|${x.id}`];
+        /* El servidor no aceptó un cambio (no le corresponde a este usuario): se vuelve a bajar todo para mostrar lo que vale */
+        if (res.rechazados.length || res.conflictos.some((x) => x.motivo === "permiso")) { lsSet("ronda-seq", "0"); this.avisoPermiso = true; }
         this.guardarCola(ahora);
         const reales = res.conflictos.filter((x) => !x.silencioso).length;
         if (reales) this.avisoConflicto = reales;
@@ -140,6 +142,7 @@ const Nube = {
         if (uid && !S.user) ui = UI0();
         if (listo && !ui.sheet && !isTyping()) render();
       }
+      if (this.avisoPermiso && listo && S.user) { this.avisoPermiso = false; toast("Ese cambio lo hace coordinación. No se guardó.", false, "info"); }
       if (this.avisoConflicto && listo && S.user) { const n = this.avisoConflicto; this.avisoConflicto = 0; toast(enConflicto().some(dobleDada) ? (esAdmin() ? "Posible doble toma: otra persona ya la había registrado como dada. Falta tu revisión." : "Posible doble toma: otra persona ya la había registrado como dada. Avisá a coordinación.") : n === 1 ? "Otra persona ya había registrado una toma. Quedó marcada para revisar." : `Otra persona ya había registrado ${n} tomas. Quedaron marcadas para revisar.`, false, "info"); }
       this.estado = "ok"; this.ultima = Date.now(); lsSet("ronda-ultima", String(this.ultima));
       if (antes !== "ok" && listo && !ui.sheet && !isTyping()) render();

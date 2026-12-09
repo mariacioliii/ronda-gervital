@@ -76,8 +76,8 @@ function vRueda(val) {
 /* Perfil arriba a la derecha, como en las apps del celular */
 function vPerfilBtn() { return `<button class="perfil-btn" data-act="tab" data-tab="mas" aria-label="Perfil">${avatar(S.user, "sm")}</button>`; }
 function contarPendientes() {
-  const rs = rondasDe(today()); const cur = rondaActual(rs); if (!cur) return 0;
-  return rs.filter((r) => mins(r.hora) <= mins(cur.hora)).reduce((n, r) => n + r.items.filter((t) => { const e = estado(t); return e === "pendiente" || e === "atrasada" || e === "pospuesta"; }).length, 0);
+  const rs = rondasDe(today()); const m = nowMin();
+  return rs.filter((r) => mins(r.hora) <= m).reduce((n, r) => n + r.items.filter((t) => { const e = estado(t); return e === "pendiente" || e === "atrasada" || e === "pospuesta"; }).length, 0);
 }
 
 /* ---------- HOY ---------- */
@@ -146,21 +146,28 @@ function vCapsulas() {
   return `<span class="prox-anim" aria-hidden="true" style="--t:${t}s">${cap(1)}${cap(2)}${cap(3)}</span>`;
 }
 
+/* Estado de una ronda, igual en la tarjeta de arriba, en la fila, en la alarma y en los avisos:
+   próxima (todavía no es la hora) · actual (llegó la hora) · atrasada (pasó el tiempo configurado en «Alarmas y tiempos» con tomas sin registrar).
+   No hay ventana previa: antes de la hora la app no dice «ahora». El tiempo de atraso es un ajuste del centro, a validar con coordinación. */
+function estadoRonda(r, min = nowMin()) {
+  const vis = r.items.filter((t) => estado(t) !== "ausente");
+  if (!vis.some(abiertaT)) return "ok";
+  if (rondaTarde(r)) return "atrasada";
+  return mins(r.hora) <= min ? "actual" : "proxima";
+}
+const RONDA_TXT = { proxima: "Próxima ronda", actual: "Ronda actual", atrasada: "Ronda atrasada" };
 function vHero(rondas, min) {
-  const cur = rondaActual(rondas);
-  const conPend = (r) => r.items.some((t) => estado(t) !== "ausente" && abiertaT(t));
-  const atr = rondas.find((r) => conPend(r) && (rondaTarde(r) || (r !== cur && mins(r.hora) + 15 < min)));
-  const r = atr || (cur && conPend(cur) ? cur : rondas.find((x) => mins(x.hora) > min && conPend(x)));
-  if (!r) return `<div class="prox-card listo"><span class="prox-ilu">${ILU.listo("oscuro")}</span><span class="prox-k">Hoy</span><b class="prox-t">Todo registrado</b><span class="prox-n">No quedan tomas pendientes.</span></div>`;
+  const con = rondas.map((r) => ({ r, e: estadoRonda(r, min) })).filter((x) => x.e !== "ok");
+  const x = con.find((y) => y.e === "atrasada") || con.find((y) => y.e === "actual") || con.find((y) => y.e === "proxima");
+  if (!x) return `<div class="prox-card listo"><span class="prox-ilu">${ILU.listo("oscuro")}</span><span class="prox-k">Hoy</span><b class="prox-t">Todo registrado</b><span class="prox-n">No quedan tomas sin registrar.</span></div>`;
+  const r = x.r, tarde = x.e === "atrasada";
   const nombres = [...new Set(r.items.filter((t) => estado(t) !== "ausente" && abiertaT(t)).map((t) => primerNombre(t.p.nombre)))];
   const quien = nombres.length > 1 ? nombres.slice(0, -1).join(", ") + " y " + nombres[nombres.length - 1] : nombres[0] || "";
-  const hace = r === atr && mins(r.hora) < min ? `hace ${durTxt(min - mins(r.hora))}` : "";
-  /* La etiqueta de arriba dice lo mismo que la fila de esa ronda en la agenda: «Dar ahora» desde 15 minutos antes de la hora */
-  const ahora = r !== atr && mins(r.hora) - 15 <= min;
-  return `<button class="prox-card ${r === atr ? "tarde" : ""}" data-act="irRonda" data-h="${r.hora}" aria-label="${r === atr ? "Ronda atrasada" : ahora ? "Dar ahora" : "Próxima ronda"}, ${r.hora}${hace ? ", " + hace : ""}. ${esc(quien)}">
-    ${r === atr ? "" : vCapsulas()}
-    <span class="prox-k">${r === atr ? ic("alert", "s") + "Ronda atrasada" : ahora ? "Dar ahora" : "Próxima ronda"}</span>
-    <span class="prox-fila"><b class="prox-t num">${r.hora}</b>${hace ? `<span class="prox-hace">${hace}</span>` : ""}</span>
+  const hace = tarde && mins(r.hora) < min ? `hace ${durTxt(min - mins(r.hora))}` : x.e === "proxima" ? `en ${durTxt(mins(r.hora) - min)}` : "";
+  return `<button class="prox-card ${tarde ? "tarde" : ""}" data-act="irRonda" data-h="${r.hora}" aria-label="${RONDA_TXT[x.e]}, ${r.hora}${hace ? ", " + hace : ""}. ${esc(quien)}">
+    ${tarde ? "" : vCapsulas()}
+    <span class="prox-k">${tarde ? ic("alert", "s") : ""}${RONDA_TXT[x.e]}</span>
+    <span class="prox-fila"><b class="prox-t num">${r.hora}</b>${tarde && hace ? `<span class="prox-hace">${hace}</span>` : ""}</span>
     <span class="prox-n">${esc(quien)}</span>
   </button>`;
 }
@@ -168,17 +175,16 @@ function vHero(rondas, min) {
 /* Agenda por horario: cada ronda es un bloque; la de ahora y las atrasadas abiertas.
    Dentro de la ronda, una tarjeta por persona con toda su medicación y las tres acciones a la vista. */
 function vHoyAgenda(rondas, min, top, iso) {
-  const cur = rondaActual(rondas);
   let h = top;
   h += `<div class="agenda">${rondas.map((r, ri) => {
     const vis = r.items.filter((t) => estado(t) !== "ausente");
     const abiertas = vis.filter(abiertaT);
     const hechas = vis.length - abiertas.length;
-    const pasada = mins(r.hora) + 15 < min;
-    const st = !abiertas.length ? "ok" : rondaTarde(r) || (pasada && r !== cur) ? "bad" : mins(r.hora) - 15 <= min ? "now" : "prox";
+    const er = estadoRonda(r, min);
+    const st = er === "ok" ? "ok" : er === "atrasada" ? "bad" : er === "actual" ? "now" : "prox";
     const def = st === "now" || st === "bad"; const abierta = ui.ag && r.hora in ui.ag ? ui.ag[r.hora] : def;
     const noT = vis.filter((t) => estado(t) === "nodada").length;
-    const est = st === "ok" ? (noT ? `${noT === 1 ? "1 no la tomó" : noT + " no las tomaron"}` : `${ic("check", "s")} Todo registrado`) : st === "bad" ? "Atrasada" : st === "now" ? "Dar ahora" : `En ${durTxt(mins(r.hora) - min)}`;
+    const est = st === "ok" ? (noT ? `${noT === 1 ? "1 no la tomó" : noT + " no las tomaron"}` : `${ic("check", "s")} Todo registrado`) : st === "bad" ? "Ronda atrasada" : st === "now" ? "Ronda actual" : `Próxima · en ${durTxt(mins(r.hora) - min)}`;
     const resto = st === "ok" ? plural(hechas, "toma") : abiertas.length === vis.length ? `${plural(vis.length, "toma pendiente", "tomas pendientes")}` : `${hechas} de ${vis.length} · ${abiertas.length === 1 ? "falta 1" : `faltan ${abiertas.length}`}`;
     return `<section class="ag ${st} ${st === "ok" && noT ? "conno" : ""} ${abierta ? "open" : ""}" style="--i:${ri}" data-ronda="${r.hora}">
       <button class="ag-h" data-act="verRonda" data-h="${r.hora}" data-def="${def ? 1 : ""}" aria-expanded="${abierta}">
@@ -206,6 +212,7 @@ function vPaciente(g, st, i) {
     if (e === "sinreg") tag = `<span class="tg bad">Sin registrar</span>`;
     else if (e === "atrasada") tag = `<span class="tg bad">Hace ${durTxt(minutosTarde(t))}</span>`;
     else if (e === "pospuesta") tag = `<span class="tg warn">Para las ${esc(t.r.posp)}</span>`;
+    if (t.r?.estado === "anulada" && t.r.quitado) tag += `<span class="tg warn">Se quitó un registro: ${esc(vHuella(t.r.quitado.antes))} · ${esc(primerNombre(staffNombre(t.r.quitado.antes.por)))}</span>`;
     const ya = abiertaT(t) ? yaDadaHoy(t) : null;
     if (ya) tag += `<span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>`;
     const hecho = e === "dada" || e === "nodada";
@@ -286,7 +293,7 @@ function vPersonas() {
     return `<p class="muted small" style="margin:0 0 12px">${DIA_NOMBRE[dia]}: ${plural(lista.length, "persona")}${hs.length ? ` · rondas a las ${hs.join(", ")}` : ""}</p>`;
   })() : "";
   return `
-    <div class="pagehead"><div><h1 class="h1">Personas</h1>${F.act ? "" : "<p>Dadas de baja</p>"}</div><div class="sp"></div>${F.act ? `<button class="btn" data-act="nuevaPersona">${ic("plus")} Nueva</button>` : `<button class="btn line" data-act="pfAct" data-v="1">${ic("chevL", "s")} Volver</button>`}</div>
+    <div class="pagehead"><div><h1 class="h1">Personas</h1>${F.act ? "" : "<p>Dadas de baja</p>"}</div><div class="sp"></div>${F.act ? (puedeEditar() ? `<button class="btn" data-act="nuevaPersona">${ic("plus")} Nueva</button>` : "") : `<button class="btn line" data-act="pfAct" data-v="1">${ic("chevL", "s")} Volver</button>`}</div>
     <div class="search">${ic("search")}<input type="search" placeholder="Buscar por nombre" data-pf="q" value="${esc(F.q || "")}" aria-label="Buscar persona"></div>
     ${F.act ? `<div class="dpills" role="group" aria-label="Qué día vienen"><button data-act="pfDia" data-n="" aria-pressed="${!dia}">Todas</button>${dias.map((d) => `<button data-act="pfDia" data-n="${d.n}" aria-pressed="${dia === d.n}">${d.k}${d.n === hoyN ? "<i>hoy</i>" : ""}</button>`).join("")}</div>${resumenDia}` : ""}
     ${lista.length ? `<div class="list">${lista.map((p) => {
@@ -317,7 +324,7 @@ function vFicha() {
       <div class="kv"><span>Medicación</span>${ms.length ? ms.map((m) => `<div class="dmed"><div class="grow"><b>${esc(m.nombre)}</b> <span class="muted">${esc(m.dosis || "")}</span>${m.indicacion ? `<div class="faint small">${esc(m.indicacion)}</div>` : ""}</div><div class="num" style="font-weight:700;text-align:right">${(() => { const hoy = horasEl(m, iso); return hoy.join() === m.horas.join() ? m.horas.join("<br>") : `${hoy.join("<br>")}<div class="faint xs" style="font-weight:500">Desde mañana: ${m.horas.join(", ")}</div>`; })()}</div></div>`).join("") : `<div class="muted">Sin medicación cargada.</div>`}</div>
       ${ult.length ? `<div class="kv"><span>Últimas tomas</span>${ult.map((r) => `<div class="row ult" style="padding:7px 0"><span class="grow">${esc(r.medNombre || "")}${r.estado === "nodada" ? ` <span class="ult-no">· No la tomó</span>` : ""}</span><span class="faint xs num">${esc(fechaCorta(r.fecha))} ${esc(r.horaReal || r.hora)}</span></div>`).join("")}</div>` : ""}
       <div class="dacts">
-        <button class="btn sec" data-act="editarPersona" data-pid="${p.id}">${ic("edit", "s")} Editar</button>
+        ${puedeEditar() ? `<button class="btn sec" data-act="editarPersona" data-pid="${p.id}">${ic("edit", "s")} Editar</button>` : ""}
         ${p.activo !== false && viene ? `<button class="btn line" data-act="ausencia" data-pid="${p.id}">${ic(aus ? "vino" : "ausente", "s")} ${aus ? "Sí vino hoy" : "No vino hoy"}</button>` : `<button class="btn line" data-act="verHist" data-pid="${p.id}">${ic("historial", "s")} Historial</button>`}
       </div>
       ${p.activo !== false && viene ? `<button class="link small" style="margin-top:12px" data-act="verHist" data-pid="${p.id}">Ver todo su historial</button>` : ""}
@@ -532,7 +539,7 @@ function vSheet() {
       } else {
         const Ts = sh.ids.map(tomaPorId);
         title = `¿${primerNombre(T.p.nombre)} ${Ts.length > 1 ? "tomó todo" : "la tomó"}?`; sub = `Ronda de las ${T.hora}. Queda anotado a las ${nowHM()}.`;
-        body = `<div class="conf">${avatar(T.p)}<b>${esc(T.p.nombre)}</b></div><ul class="conf-l">${Ts.map((x) => { const ya = yaDadaHoy(x); return `<li><b>${esc(x.m.nombre)}</b>${x.m.dosis ? ` ${esc(x.m.dosis)}` : ""}${ya ? ` <span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>` : ""}</li>`; }).join("")}</ul>${vQuien()}`;
+        body = `<div class="conf">${avatar(T.p)}<b>${esc(T.p.nombre)}</b></div><ul class="conf-l">${Ts.map((x) => { const ya = yaDadaHoy(x); return `<li><b>${esc(x.m.nombre)}</b>${x.m.dosis ? ` ${esc(x.m.dosis)}` : ""}${ya ? ` <span class="tg warn">Hoy ya la tomó a las ${esc(ya.horaReal || ya.hora)}</span>` : ""}${x.r?.estado === "anulada" && x.r.quitado ? ` <span class="tg warn">Tuvo un registro que se quitó: ${esc(vHuella(x.r.quitado.antes))} · ${esc(primerNombre(staffNombre(x.r.quitado.antes.por)))}</span>` : ""}</li>`; }).join("")}</ul>${vQuien()}`;
         acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="darTodasOk">${ic("check", "s")} Confirmar</button>`;
       }
       break;
@@ -564,8 +571,17 @@ function vSheet() {
         ${f.estado === "dada" ? `<label class="field"><span>Hora en que se dio</span><input type="time" data-f="horaReal" value="${esc(f.horaReal || "")}"></label>` : ""}
         ${f.estado === "nodada" ? `<label class="field"><span>Motivo</span><select data-f="motivo"><option value="">Elegí un motivo</option>${MOTIVOS.map((m) => `<option ${f.motivo === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>` : ""}
         <label class="field"><span>Nota (opcional)</span><input type="text" data-f="nota" value="${esc(f.nota || "")}"></label>
-        ${esFinal(T.r) || ed.length ? `<div class="audit">${T.r.estado === "anulada" ? "El registro de esta toma se quitó." : `Registrada por <b>${esc(staffNombre(T.r.por))}</b>${T.r.ts ? ` el ${esc(tsTexto(T.r.ts))}` : ""}.`}${ed.map((x) => `<br>${x.accion === "anulada" ? "Registro quitado" : x.accion === "conflicto" ? "Revisada (había dos registros)" : x.accion === "revision" ? (x.resultado === "dos" ? "Coordinación revisó: se le dio dos veces." : "Coordinación revisó: fue una sola toma, anotada dos veces.") + (x.nota ? ` Nota: ${esc(x.nota)}.` : "") + " Revisada" : "Corregida"} por <b>${esc(staffNombre(x.por))}</b> el ${esc(tsTexto(x.ts))} (antes: ${esc(vHuella(x.antes))}${(x.descartado || []).filter((v) => v.por !== x.antes.por || v.horaReal !== x.antes.horaReal).map((v) => `; se descartó: ${esc(vHuella(v))}`).join("")}).`).join("")}</div>` : `<div class="audit">${e === "sinreg" ? "Esta toma quedó sin registrar. Si sabés qué pasó, completalo ahora: va a quedar anotado que lo registraste más tarde." : "Todavía no se registró."}</div>`}${vQuien()}`;
-      acts = `${esFinal(T.r) && T.fecha === today() ? `<button class="btn danger" data-act="borrarReg" data-id="${T.id}">${ic("undo", "s")} Quitar registro</button>` : `<button class="btn line" data-act="closeSheet">Cancelar</button>`}<button class="btn" data-act="guardarEdit" data-id="${T.id}">Guardar</button>`;
+        ${esFinal(T.r) || ed.length ? `<div class="audit">${T.r.estado === "anulada" ? "El registro de esta toma se quitó." : `Registrada por <b>${esc(staffNombre(T.r.por))}</b>${T.r.ts ? ` el ${esc(tsTexto(T.r.ts))}` : ""}.`}${ed.map((x) => `<br>${x.accion === "anulada" ? "Registro quitado" + (x.motivo ? ` (${esc(x.motivo.toLowerCase())})` : "") : x.accion === "conflicto" ? "Revisada (había dos registros)" : x.accion === "revision" ? (x.resultado === "dos" ? "Coordinación revisó: se le dio dos veces." : "Coordinación revisó: fue una sola toma, anotada dos veces.") + (x.nota ? ` Nota: ${esc(x.nota)}.` : "") + " Revisada" : "Corregida"} por <b>${esc(staffNombre(x.por))}</b> el ${esc(tsTexto(x.ts))} (antes: ${esc(vHuella(x.antes))}${(x.descartado || []).filter((v) => v.por !== x.antes.por || v.horaReal !== x.antes.horaReal).map((v) => `; se descartó: ${esc(vHuella(v))}`).join("")}).`).join("")}</div>` : `<div class="audit">${e === "sinreg" ? "Esta toma quedó sin registrar. Si sabés qué pasó, completalo ahora: va a quedar anotado que lo registraste más tarde." : "Todavía no se registró."}</div>`}${vQuien()}`;
+      acts = `${puedeQuitar(T) ? `<button class="btn line" data-act="borrarReg" data-id="${T.id}">Quitar registro</button>` : `<button class="btn line" data-act="closeSheet">Cancelar</button>`}<button class="btn" data-act="guardarEdit" data-id="${T.id}">Guardar</button>`;
+      break;
+    }
+    case "quitar": {
+      title = "¿Quitar este registro?"; sub = `${tname} · ${fechaRel(T.fecha)}, ronda de las ${T.hora}`;
+      body = `<div class="versiones"><div class="ver"><span class="grow"><b>${esc(vHuella(T.r, true))}</b><small>${esc(staffNombre(T.r.por))}${T.r.ts ? ` · anotado el ${esc(tsTexto(T.r.ts))}` : ""}</small></span></div></div>
+        <div class="aviso warn" style="margin-top:14px">${ic("alert")}<div><b>La toma va a figurar otra vez sin registrar.</b><p>Quitalo solo si el registro fue un error. Si la hora o el estado están mal, cerrá y usá «Guardar» para corregirlo. Queda anotado quién lo quitó y por qué.</p></div></div>
+        <div class="eyebrow" style="margin-top:18px">¿Por qué lo quitás?</div>
+        <div class="opts">${MOTIVOS_QUITAR.map((m) => `<button class="opt" data-act="fSet" data-k="motivo" data-v="${esc(m)}" aria-pressed="${f.motivo === m}"><span class="grow">${esc(m)}</span>${f.motivo === m ? ic("check") : ""}</button>`).join("")}</div>${vQuien()}`;
+      acts = `<button class="btn line" data-act="closeSheet">No quitar</button><button class="btn" data-act="quitarOk" data-id="${T.id}" ${f.motivo ? "" : "disabled"}>Quitar registro</button>`;
       break;
     }
     case "conflicto": {
@@ -605,7 +621,7 @@ function vSheet() {
       body = `<div class="opts">
         <button class="opt" data-act="ausencia" data-pid="${p.id}"><span class="oi mute">${ic(aus ? "vino" : "ausente")}</span><span class="grow">${aus ? "Sí vino hoy" : "No vino hoy"}<small>${aus ? "Vuelven a aparecer sus tomas" : "Sus tomas de hoy no suenan ni quedan pendientes"}</small></span></button>
         <button class="opt" data-act="ficha" data-pid="${p.id}"><span class="oi">${ic("note")}</span><span class="grow">Ver ficha</span>${ic("chevR")}</button>
-        <button class="opt" data-act="editarPersona" data-pid="${p.id}"><span class="oi">${ic("edit")}</span><span class="grow">Editar medicación y datos</span>${ic("chevR")}</button>
+        ${puedeEditar() ? `<button class="opt" data-act="editarPersona" data-pid="${p.id}"><span class="oi">${ic("edit")}</span><span class="grow">Editar medicación y datos</span>${ic("chevR")}</button>` : ""}
       </div>`;
       break;
     }
@@ -729,7 +745,7 @@ function vSheet() {
         sub = "A la hora de cada ronda te llega un aviso, aunque no tengas la app abierta.";
         body = `<div class="stack">
           <div class="row top"><span class="ic-c">${ic("bell")}</span><div><b>Suena como una notificación</b><div class="muted small">Con el sonido de notificaciones del celular. No suena si está en silencio o en No molestar.</div></div></div>
-          <div class="row top"><span class="ic-c">${ic("alert")}</span><div><b>Y otro aviso si quedan tomas sin dar</b><div class="muted small">A los ${S.cfg.margen} minutos de cada ronda.</div></div></div>
+          <div class="row top"><span class="ic-c">${ic("alert")}</span><div><b>Y otro aviso si quedan tomas sin registrar</b><div class="muted small">A los ${S.cfg.margen} minutos de cada ronda.</div></div></div>
         </div>${ui.nubeErr ? `<p class="err" role="alert">${esc(ui.nubeErr)}</p>` : ""}`;
         acts = `<button class="btn line" data-act="avisosNo">Ahora no</button><button class="btn" data-act="avisosActivar" ${ui.nubeOcupada ? "disabled" : ""}>${ic("bell", "s")} ${ui.nubeOcupada ? "Activando…" : "Activar"}</button>`;
       } else {
@@ -765,12 +781,12 @@ function vAlarm() {
   const a = Alarm.activa; if (!a) return "";
   const ronda = a.kind === "ronda";
   return `<div class="alarm ${ronda ? "" : "atraso"}" role="alertdialog" aria-modal="true" tabindex="-1" aria-label="${ronda ? `Ronda de las ${esc(a.hora)}` : `Tomas atrasadas de las ${esc(a.hora)}`}">
-    <div class="al-top"><span class="al-k">${a.prueba ? "Prueba de alarma" : ronda ? "Ronda de medicación" : "Quedan tomas sin dar"}</span></div>
+    <div class="al-top"><span class="al-k">${a.prueba ? "Prueba de alarma" : ronda ? "Ronda actual" : "Ronda atrasada"}</span></div>
     <div class="al-mid">
       <h2 class="num">${esc(a.hora)}</h2>
-      <p class="al-q">${ronda ? `${plural(a.personas, "persona")} · ${plural(a.total, "toma")}` : `${plural(a.total, "toma atrasada", "tomas atrasadas")}`}</p>
+      <p class="al-q">${ronda ? `${plural(a.personas, "persona")} · ${plural(a.total, "toma")}` : `${plural(a.total, "toma sin registrar", "tomas sin registrar")}`}</p>
       <p class="al-who">${a.nombres.map((n) => `<span>${esc(n)}</span>`).join("")}</p>
-      ${!a.prueba && Nube.activa && Nube.estado !== "ok" && Nube.estado !== "subiendo" ? `<p class="al-sin">Sin conexión: no se pudo confirmar si otra persona ya registró esta ronda.</p>` : ""}
+      ${!a.prueba && Nube.activa && Nube.estado !== "ok" && Nube.estado !== "subiendo" ? `<p class="al-sin">Sin conexión. Estos datos pueden estar desactualizados: otra persona puede haber registrado esta ronda.</p>` : ""}
     </div>
     <div class="al-acts">
       <button class="al-posp" data-act="alarmVer">Registrar Ronda</button>

@@ -141,15 +141,11 @@ public final class Alarmas {
     }
 
     private static String plural(int n, String uno) { return n + " " + uno + (n == 1 ? "" : "s"); }
-    private static String nombres(JSONObject x) {
-        JSONArray n = x.optJSONArray("nombres"); StringBuilder sb = new StringBuilder();
-        for (int i = 0; n != null && i < n.length(); i++) { if (i > 0) sb.append(", "); sb.append(n.optString(i)); }
-        return sb.toString();
-    }
     static String tituloRonda(JSONObject x) { return "Ronda de las " + x.optString("hora"); }
-    static String textoRonda(JSONObject x) { return plural(x.optInt("personas", 1), "persona") + " · " + plural(x.optInt("tomas", 1), "toma") + ": " + nombres(x); }
-    static String tituloAtraso(JSONObject x) { return "Quedan tomas de las " + x.optString("hora") + " sin dar"; }
-    static String textoAtraso(JSONObject x) { return plural(x.optInt("tomas", 1), "toma") + " sin registrar: " + nombres(x); }
+    // La alarma se ve con el celular bloqueado: lleva cantidades, nunca nombres ni remedios.
+    static String textoRonda(JSONObject x) { return plural(x.optInt("personas", 1), "persona") + " · " + plural(x.optInt("tomas", 1), "toma") + " sin registrar"; }
+    static String tituloAtraso(JSONObject x) { return "Ronda atrasada · " + x.optString("hora"); }
+    static String textoAtraso(JSONObject x) { return textoRonda(x); }
 
     /** Reemplaza las alarmas de este celular por las que salen de la respuesta del servidor. */
     static boolean aplicar(Context ctx, JSONObject r) {
@@ -264,7 +260,7 @@ public final class Alarmas {
     }
 
     /** Vuelve a sonar dentro de unos minutos (botón "Posponer 10 minutos"). */
-    static void posponer(Context ctx, String titulo, String texto, int minutos) {
+    static void posponer(Context ctx, String titulo, String texto, int minutos, String id, String kind) {
         AlarmManager am = ctx.getSystemService(AlarmManager.class);
         long cuando = System.currentTimeMillis() + minutos * 60_000L;
         Intent it = new Intent(ctx, AlarmaReceiver.class);
@@ -272,6 +268,10 @@ public final class Alarmas {
         it.setData(Uri.parse("ronda://alarma/pospuesta"));
         it.putExtra("title", titulo);
         it.putExtra("body", texto);
+        // Con el id de la ronda, la alarma pospuesta también consulta al servidor antes de volver a sonar:
+        // si mientras tanto otra persona registró la ronda desde otro celular, no suena.
+        if (id != null) it.putExtra("id", id);
+        if (kind != null) it.putExtra("kind", kind);
         PendingIntent pi = PendingIntent.getBroadcast(ctx, 2000, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         PendingIntent ver = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         try {

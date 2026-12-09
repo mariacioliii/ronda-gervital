@@ -81,10 +81,14 @@ function setReg(id, data, opts = {}) {
 /* Un registro cerrado (la tomó / no la tomó) no se pisa ni se borra: se corrige o se anula, y queda la huella */
 const esFinal = (r) => !!r && (r.estado === "dada" || r.estado === "nodada");
 const huella = (r) => ({ estado: r.estado, horaReal: r.horaReal, motivo: r.motivo, nota: r.nota, por: r.por });
-function anularReg(id) {
+/* Quién puede quitar un registro cerrado: quien lo anotó, el mismo día, o coordinación (el servidor exige lo mismo) */
+const puedeQuitar = (t) => esFinal(t.r) && (esAdmin() || (t.r.por === S.user?.id && t.fecha === today()));
+const MOTIVOS_QUITAR = ["Lo anoté en la persona equivocada", "Lo anoté en el remedio equivocado", "Lo anoté antes de dársela", "Otro motivo"];
+function anularReg(id, motivo = "") {
   const prev = S.reg.get(id); if (!prev) return null;
-  undoStack = [["reg", id, clone(prev)]];
-  const r = { ...prev, estado: "anulada", posp: null, ediciones: [...(prev.ediciones || []), { por: S.user?.id, ts: Date.now(), accion: "anulada", antes: huella(prev) }] };
+  undoStack = [];
+  const q = { por: S.user?.id, ts: Date.now(), motivo, antes: huella(prev) };
+  const r = { ...prev, estado: "anulada", posp: null, quitado: q, ediciones: [...(prev.ediciones || []), { por: q.por, ts: q.ts, accion: "anulada", motivo, antes: q.antes }] };
   S.reg.set(id, r); persist("registros", r);
   return r;
 }
@@ -145,6 +149,8 @@ const medsDe = (pid, soloActivos = true) => S.meds.filter((m) => m.pid === pid &
 const asisteEl = (p, iso) => p.activo !== false && (p.dias || []).includes(weekday(iso));
 const ausente = (iso, pid) => S.aus.has(`${iso}|${pid}`);
 const esAdmin = () => !!S.user?.admin;
+/* Personas, medicamentos y horarios: los cambia coordinación, salvo que el centro decida otra cosa (cfg.edicion = "todas"). El servidor exige lo mismo. */
+const puedeEditar = () => esAdmin() || S.cfg.edicion === "todas" || !Nube.activa && !S.staff.some((u) => u.admin);
 
 /* Horarios con fecha: si a un remedio le cambian la hora, las tomas de los días anteriores (y las de hoy,
    si hoy ya se registró alguna) siguen con el horario viejo. Así una toma ya dada no reaparece como pendiente

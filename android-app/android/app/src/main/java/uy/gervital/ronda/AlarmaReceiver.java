@@ -22,7 +22,7 @@ public class AlarmaReceiver extends BroadcastReceiver {
                 try {
                     org.json.JSONObject r = Alarmas.servidor(app, 3000);
                     if (r == null) {
-                        if (Alarmas.ultimoFallo == 1) it.putExtra("body", (intent.getStringExtra("body") == null ? "" : intent.getStringExtra("body") + "\n") + "Sin conexión: no se pudo confirmar si hubo cambios.");
+                        if (Alarmas.ultimoFallo == 1) it.putExtra("body", (intent.getStringExtra("body") == null ? "" : intent.getStringExtra("body") + "\n") + "Sin conexión. No se pudo comprobar si ya fue registrada: abrí Ronda antes de dar nada.");
                     } else if (!Alarmas.sucio(app)) {
                         org.json.JSONObject x = Alarmas.buscar(r, id.substring(0, 10), id.substring(11, 16));
                         if (x == null) sonar = false;
