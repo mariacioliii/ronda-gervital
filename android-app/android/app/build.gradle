@@ -7,8 +7,9 @@ android {
         applicationId "uy.gervital.ronda"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
-        versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // El número de compilación sale de ronda3/js/version.js (lo pasa el flujo de compilación en RONDA_COMP): el mismo en la web y en Android
+        versionCode((System.getenv("RONDA_COMP") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
+        versionName "4.2." + (System.getenv("RONDA_COMP") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         // «Ronda · Prueba»: otra app (se instala al lado de la publicada), con otro nombre y contra el entorno de pruebas.
         if (System.getenv("RONDA_PRUEBA") == "1") {
             applicationIdSuffix ".prueba"

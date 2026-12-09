@@ -43,6 +43,18 @@ const Nativa = {
           body: `${plural(personas, "persona")} · ${plural(pendientes.length, "toma")} sin registrar`,
           ids: pendientes.map((t) => t.id), aus: pendientes.map((t) => `${iso}|${t.p.id}`),
         });
+        /* «Recordarme en…»: un aviso más a la hora elegida, solo por esas tomas */
+        for (const hp of new Set(pendientes.filter((t) => t.r?.estado === "pospuesta" && t.r.posp).map((t) => t.r.posp))) {
+          const [h2, m2] = hp.split(":").map(Number);
+          const d2 = new Date(iso + "T00:00:00"); d2.setHours(h2, m2, 0, 0);
+          const c2 = d2.getTime() - desfase, its = pendientes.filter((t) => t.r?.posp === hp);
+          if (c2 > ahora + 5000) lista.push({
+            id: `${iso} ${r.hora} rec ${hp}`, kind: c2 > cuando + S.cfg.margen * 60000 ? "atraso" : "ronda",
+            at: c2, hora: r.hora, title: `Recordatorio · ronda de las ${r.hora}`,
+            body: `${plural(new Set(its.map((t) => t.p.id)).size, "persona")} · ${plural(its.length, "toma")} sin registrar`,
+            ids: its.map((t) => t.id), aus: its.map((t) => `${iso}|${t.p.id}`),
+          });
+        }
       }
     }
     return lista.sort((a, b) => a.at - b.at).slice(0, 60);
@@ -90,6 +102,18 @@ const Nativa = {
     const nativaSuena = a && !a.prueba && (a.pospuesta ? Date.now() - Nativa.pospuso < 15 * 60000 : kind === "ronda" || atrasoAhora);
     if (Nativa.activa && nativaSuena) { this.vibrar(kind); return; }
     return playWeb(kind);
+  };
+  /* Si la alarma del sistema ya sonó en este celular por esta misma ronda y no sigue sonando (alguien tocó Registrar, Posponer
+     o Apagar, o se cortó sola a los 10 minutos), la app no vuelve a mostrar su propia alarma al abrirse: sería pedir lo mismo dos veces. */
+  const dispararWeb = Alarm.disparar.bind(Alarm);
+  Alarm.disparar = function (kind, r, items, pospuesta) {
+    if (!Nativa.activa) return dispararWeb(kind, r, items, pospuesta);
+    const id = `${today()} ${r.hora}${kind === "atraso" ? " atraso" : ""}`;
+    Nativa.plugin.estado().then((e) => {
+      const u = e && e.ultima;
+      if (!pospuesta && u && u.id === id && Date.now() - u.ts < 30 * 60000 && !e.sonando) return;
+      dispararWeb(kind, r, items, pospuesta);
+    }, () => dispararWeb(kind, r, items, pospuesta));
   };
   // Cuando alguien apaga la alarma en la app, se apaga también la del sistema
   const stopWeb = Sound.stop.bind(Sound);

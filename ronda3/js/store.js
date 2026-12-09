@@ -4,10 +4,10 @@
 const CFG0 = {
   id: "cfg",
   centro: "Gervital",
-  antes: 15,         // minutos antes de la hora desde los que se puede REGISTRAR (la app no lo indica; a validar con Mery)
+  /* Los tres tiempos son parámetros de registro y de aviso de la app, no indicaciones médicas. Los define coordinación. */
+  antes: 15,         // minutos antes de la hora desde los que se puede REGISTRAR (la app no lo indica)
   margen: 30,        // minutos: después de esto la toma figura como atrasada
   limite: 120,       // minutos: después de esto queda "sin registrar"
-  autoLogout: 5,     // minutos sin uso para cerrar la sesión
   sonido: true,
   vibrar: true,
   responsableHabitual: null,
@@ -26,7 +26,7 @@ const S = {
   user: null,
 };
 
-const MOTIVOS = ["Se negó a tomarla", "Estaba dormida o descansando", "No había medicación", "Indicación médica", "Vomitó o se sintió mal", "Otro motivo"];
+const MOTIVOS = ["Se negó a tomarla", "Estaba durmiendo o descansando", "No había medicación", "Indicación médica", "Vomitó o se sintió mal", "Otro motivo"];
 const ROLES = ["Enfermería", "Cuidado", "Psicomotricidad", "Coordinación", "Dirección", "Otro"];
 
 /* ---------- Persistencia ---------- */
@@ -37,8 +37,22 @@ function persist(store, obj) {
 }
 function unpersist(store, id, seq) { Nube.encolar(store, id, true, seq); DB.del(store, id).catch(() => {}); }
 
+/* Lo que llega del servidor se dibuja en pantalla: un identificador o una hora con caracteres raros no entra.
+   Los identificadores los genera la app (letras, números, guiones, puntos, dos puntos y barra) y las horas son siempre HH:MM. */
+const idSano = (o) => !!o && /^[\w.:|-]{1,160}$/.test(String(o.id));
+const horaSana = (h) => typeof h === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
+function medSano(m) {
+  const horas = (Array.isArray(m.horas) ? m.horas : []).filter(horaSana);
+  const horarios = Array.isArray(m.horarios) ? m.horarios.filter((h) => h && /^\d{4}-\d{2}-\d{2}$/.test(h.desde)).map((h) => ({ ...h, horas: (Array.isArray(h.horas) ? h.horas : []).filter(horaSana) })) : m.horarios;
+  return { ...m, horas, ...(horarios ? { horarios } : {}) };
+}
 async function loadAll() {
-  const [kv, staff, personas, meds, registros, ausencias] = await Promise.all(DB.STORES.map((s) => DB.all(s)));
+  let [kv, staff, personas, meds, registros, ausencias] = await Promise.all(DB.STORES.map((s) => DB.all(s)));
+  staff = staff.filter((o) => idSano(o) && typeof o.nombre === "string");
+  personas = personas.filter((o) => idSano(o) && typeof o.nombre === "string");
+  meds = meds.filter((o) => idSano(o) && typeof o.nombre === "string").map(medSano);
+  registros = registros.filter((o) => idSano(o) && horaSana(o.hora) && /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || ""));
+  ausencias = ausencias.filter(idSano);
   S.kv = new Map(kv.map((o) => [o.id, o]));
   S.cfg = { ...CFG0, ...(S.kv.get("cfg") || {}) };
   S.staff = staff.sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -81,6 +95,8 @@ function setReg(id, data, opts = {}) {
 }
 /* Un registro cerrado (la tomó / no la tomó) no se pisa ni se borra: se corrige o se anula, y queda la huella */
 const esFinal = (r) => !!r && (r.estado === "dada" || r.estado === "nodada");
+/* Un registro quitado deja la toma sin registro. No dice qué pasó con la medicación: por eso nunca se muestra como «no la tomó». */
+const fueQuitado = (r) => !!r && r.estado === "anulada" && !!r.quitado;
 const huella = (r) => ({ estado: r.estado, horaReal: r.horaReal, motivo: r.motivo, nota: r.nota, por: r.por });
 /* Quién puede quitar un registro cerrado: quien lo anotó, el mismo día, o coordinación (el servidor exige lo mismo) */
 const puedeQuitar = (t) => esFinal(t.r) && (esAdmin() || (t.r.por === S.user?.id && t.fecha === today()));
@@ -197,7 +213,8 @@ function tomasDe(iso, { incluirAusentes = false } = {}) {
 }
 
 /* Estado de una toma: dada · nodada · ausente · proxima · pendiente · pospuesta · atrasada · sinreg */
-function vence(t) { return t.r?.estado === "pospuesta" && t.r.posp ? mins(t.r.posp) : mins(t.hora); }
+/* El atraso se cuenta siempre desde la hora de la ronda. «Recordarme en…» no corre la hora de la toma: solo suma un recordatorio. */
+function vence(t) { return mins(t.hora); }
 function estado(t, ref = { fecha: today(), min: nowMin() }) {
   if (esFinal(t.r)) return t.r.estado; // «anulada» cuenta como sin registro: la toma vuelve a estar pendiente
   if (t.aus) return "ausente";
@@ -230,12 +247,6 @@ function rondasDe(iso) {
     };
   });
 }
-function rondaActual(rondas, min = nowMin()) {
-  let cur = null;
-  for (const r of rondas) if (mins(r.hora) <= min + 15) cur = r;
-  return cur;
-}
-
 /* Responsable del día */
 function responsableHoy() {
   const v = kvGet("resp-" + today());
@@ -258,13 +269,14 @@ function historial(desde, hasta) {
       const e = estado(t);
       if (t.r && (e === "dada" || e === "nodada")) out.push({ ...t, e });
       else if (e === "sinreg" && d >= inicio) out.push({ ...t, e });
+      else if (fueQuitado(t.r)) out.push({ ...t, e: "quitado" }); // hoy, con la toma otra vez abierta: el registro quitado igual queda a la vista
       else if (e === "ausente" && !t.r) { /* se agrega una vez por persona más abajo */ }
     }
     // registros de tomas que ya no están programadas (medicación quitada, persona desactivada)
     for (const r of S.reg.values()) {
-      if (r.fecha !== d || vistos.has(r.id) || (r.estado !== "dada" && r.estado !== "nodada")) continue;
+      if (r.fecha !== d || vistos.has(r.id) || (r.estado !== "dada" && r.estado !== "nodada" && !fueQuitado(r))) continue;
       const p = persona(r.pid), m = S.meds.find((x) => x.id === r.medId);
-      out.push({ id: r.id, fecha: d, p: p || { id: r.pid, nombre: r.pNombre || "Persona eliminada" }, m: m || { id: r.medId, nombre: r.medNombre || "Medicación", dosis: r.medDosis || "" }, hora: r.hora, r, e: r.estado });
+      out.push({ id: r.id, fecha: d, p: p || { id: r.pid, nombre: r.pNombre || "Persona eliminada" }, m: m || { id: r.medId, nombre: r.medNombre || "Medicación", dosis: r.medDosis || "" }, hora: r.hora, r, e: fueQuitado(r) ? "quitado" : r.estado });
     }
     for (const a of S.aus.values()) if (a.fecha === d) { const p = persona(a.pid); if (p) out.push({ id: "aus|" + a.id, fecha: d, p, m: null, hora: "", r: null, e: "ausencia", a }); }
   }
@@ -273,5 +285,5 @@ function historial(desde, hasta) {
 
 const ESTADO_TXT = {
   dada: "La tomó", nodada: "No la tomó", pendiente: "Pendiente", pospuesta: "Pospuesta", atrasada: "Atrasada",
-  sinreg: "Sin registrar", proxima: "Más tarde", ausente: "No vino", ausencia: "No vino",
+  sinreg: "Sin registrar", proxima: "Más tarde", ausente: "No vino", ausencia: "No vino", quitado: "Registro quitado",
 };

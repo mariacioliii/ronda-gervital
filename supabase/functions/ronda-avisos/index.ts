@@ -92,7 +92,7 @@ async function revisarCentro(centro: string, t: ReturnType<typeof ahora>) {
     if (r.estado !== "pospuesta" || !r.posp) continue;
     const t0 = mins(r.posp);
     if (t.min >= t0 && t.min < t0 + VENTANA && await unaVez(centro, `${id}|posp|${r.posp}`)) {
-      enviados += await enviar(centro, { titulo: `Toma para dar ahora`, cuerpo: `${r.medNombre || "Medicación"} de ${primer(r.pNombre || "")} (la dejaron para las ${r.posp})`, tag: `posp-${id}` });
+      enviados += await enviar(centro, { titulo: `Recordatorio de Ronda`, cuerpo: `1 toma sin registrar (recordatorio de las ${r.posp})`, tag: `posp-${id}` });
     }
   }
   return enviados;

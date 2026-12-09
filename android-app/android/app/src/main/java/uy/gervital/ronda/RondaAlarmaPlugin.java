@@ -59,6 +59,13 @@ public class RondaAlarmaPlugin extends Plugin {
         r.put("exactas", Alarmas.puedeExactas(getContext()));
         r.put("pantallaCompleta", pantallaOk());
         r.put("sonando", AlarmaService.sonando);
+        // La última alarma que sonó acá: la app no repite en pantalla una ronda que ya se atendió desde la alarma del sistema
+        android.content.SharedPreferences p = getContext().getSharedPreferences(Alarmas.PREFS, android.content.Context.MODE_PRIVATE);
+        JSObject u = new JSObject();
+        u.put("id", p.getString("ultimaId", ""));
+        u.put("tipo", p.getString("ultimaTipo", ""));
+        u.put("ts", p.getLong("ultimaTs", 0));
+        r.put("ultima", u);
         call.resolve(r);
     }
 

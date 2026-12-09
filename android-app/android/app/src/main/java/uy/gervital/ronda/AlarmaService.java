@@ -71,6 +71,7 @@ public class AlarmaService extends Service {
         textoBase = textoActual.contains("\n") ? textoActual.substring(0, textoActual.indexOf('\n')) : textoActual;
         idActual = intent.getStringExtra("id");
         tipoActual = "atraso".equals(intent.getStringExtra("kind")) ? "atraso" : "ronda";
+        Alarmas.anotarUltima(this, idActual, tipoActual);
 
         Intent pantalla = new Intent(this, AlarmaActivity.class);
         pantalla.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
@@ -91,6 +92,8 @@ public class AlarmaService extends Service {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE) // que el aviso aparezca enseguida, sin la demora de Android 12 o más
+            .setDeleteIntent(pApagar) // si descartan el aviso (Android 14 lo permite), el sonido se apaga con él
             .setContentIntent(full)
             .setFullScreenIntent(full, true)
             .addAction(0, "Posponer 10 minutos", pPosp)

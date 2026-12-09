@@ -47,7 +47,7 @@ const Nube = {
       if (data) { fila.data = { ...data }; delete fila.data._seq; }
     }
     c[k] = fila; this.guardarCola(c);
-    clearTimeout(this._t); this._t = setTimeout(() => this.sincronizar(), 1200);
+    clearTimeout(this._t); this._t = setTimeout(() => { if (S.user) this.sincronizar(); }, 1200); // sin sesión no se habla con el servidor
   },
 
   /* Sube lo pendiente. Con sesión (token) usa la subida segura: el servidor no deja que un registro pise a otro
@@ -90,11 +90,14 @@ const Nube = {
     if (!this.activa || this._corriendo || !navigator.onLine) { if (this.activa && !navigator.onLine) this.estado = "sinred"; return; }
     this._corriendo = true;
     try {
+      const gen = this._gen;
       const c = this.cola(); const docs = Object.values(c);
       let cambios = 0;
       if (docs.length) {
         const res = await this.subir(docs);
-        const ahora = this.cola();
+        if (gen !== this._gen) return; // la sesión se cerró mientras tanto: no se escribe nada en este celular
+        /* La cola se lee, se ajusta y se guarda sin esperas en el medio: un registro hecho mientras tanto no se pierde */
+        const ahora = this.cola(); const aGuardar = [];
         for (const k of Object.keys(c)) if (JSON.stringify(ahora[k]) === JSON.stringify(c[k])) delete ahora[k];
         /* Lo aceptado queda con su número de versión; si mientras tanto se volvió a tocar, lo pendiente parte de esa versión */
         for (const a of res.aceptados) {
@@ -102,26 +105,29 @@ const Nube = {
           const k = `${a.tienda}|${a.id}`;
           if (ahora[k]) ahora[k].base = a.seq;
           const loc = (a.tienda === "registros" ? S.reg : S.aus).get(a.id);
-          if (loc) { loc._seq = a.seq; await DB.put(a.tienda, loc); }
+          if (loc) { loc._seq = a.seq; aGuardar.push([a.tienda, loc]); }
           else SeqBorrados[k] = a.seq;
         }
         /* Conflicto: en el servidor había otro registro. Queda ese, con el nuestro al lado, y se avisa. */
         for (const x of res.conflictos) {
           delete ahora[`${x.tienda}|${x.id}`];
-          await DB.put(x.tienda, { ...x.data, _seq: x.seq }); cambios++;
+          aGuardar.push([x.tienda, { ...x.data, _seq: x.seq }]); cambios++;
         }
         for (const x of res.rechazados) delete ahora[`${x.tienda}|${x.id}`];
         /* El servidor no aceptó un cambio (no le corresponde a este usuario): se vuelve a bajar todo para mostrar lo que vale */
         if (res.rechazados.length || res.conflictos.some((x) => x.motivo === "permiso")) { lsSet("ronda-seq", "0"); this.avisoPermiso = true; }
         this.guardarCola(ahora);
+        for (const [t, d] of aGuardar) { if (gen !== this._gen) return; await DB.put(t, d); }
         const reales = res.conflictos.filter((x) => !x.silencioso).length;
         if (reales) this.avisoConflicto = reales;
       }
       let filas;
       do {
         filas = await this.bajar(this.seq);
+        if (gen !== this._gen) return;
         const pend = this.cola();
         for (const f of filas) {
+          if (gen !== this._gen) return;
           lsSet("ronda-seq", String(f.seq));
           if (soloLocal(f.tienda, f.id) || pend[`${f.tienda}|${f.id}`]) continue;
           if (f.borrado) { await DB.del(f.tienda, f.id); if (conVersion(f.tienda)) SeqBorrados[`${f.tienda}|${f.id}`] = f.seq; }
@@ -137,6 +143,7 @@ const Nube = {
       const antes = this.estado;
       if (cambios || antes !== "ok") {
         const uid = S.user?.id;
+        if (gen !== this._gen) return;
         await loadAll();
         S.user = uid ? staffById(uid) || null : null;
         if (uid && !S.user) ui = UI0();
@@ -146,6 +153,7 @@ const Nube = {
       if (this.avisoConflicto && listo && S.user) { const n = this.avisoConflicto; this.avisoConflicto = 0; toast(enConflicto().some(dobleDada) ? (esAdmin() ? "Posible doble toma: otra persona ya la había registrado como dada. Falta tu revisión." : "Posible doble toma: otra persona ya la había registrado como dada. Avisá a coordinación.") : n === 1 ? "Otra persona ya había registrado una toma. Quedó marcada para revisar." : `Otra persona ya había registrado ${n} tomas. Quedaron marcadas para revisar.`, false, "info"); }
       this.estado = "ok"; this.ultima = Date.now(); lsSet("ronda-ultima", String(this.ultima));
       if (antes !== "ok" && listo && !ui.sheet && !isTyping()) render();
+      this.reloj();
     } catch (e) {
       if (e.sesion) { this.estado = "error"; this._corriendo = false; cerrarPorSesion(); return; }
       const antes = this.estado;
@@ -153,6 +161,21 @@ const Nube = {
       console.warn("sincronizar", e);
       if (antes !== this.estado && listo && !ui.sheet && !isTyping()) render();
     } finally { this._corriendo = false; }
+  },
+
+  /* La hora del celular contra la del servidor. Ronda arma las rondas y las alarmas con el reloj del celular:
+     si está corrido, todo queda corrido. Se mide a lo sumo una vez por hora y se avisa arriba de Hoy (vReloj). */
+  relojDif: 0, _relojTs: 0, _gen: 0,
+  async reloj() {
+    if (!this.activa || !this.token || this.v1 || !navigator.onLine || Math.abs(Date.now() - this._relojTs) < (Math.abs(desfaseReloj()) >= 3 ? 60000 : 3600000)) return;
+    const antes = desfaseReloj();
+    try {
+      const t0 = Date.now(); const r = await this.rpc("ronda_alarmas", { p_token: this.token, p_dias: 1 }); const t1 = Date.now();
+      this._relojTs = t1;
+      if (!r || !r.ahora || t1 - t0 > 8000) return; // respuesta demasiado lenta: no sirve para comparar
+      this.relojDif = t1 - (r.ahora + (t1 - t0) / 2);
+    } catch (e) { if (e.status === 404) this._relojTs = Date.now(); return; }
+    if (desfaseReloj() !== antes && listo && !ui.sheet && !isTyping()) render();
   },
 
   /* Primer celular: crea el centro y sube todo lo que tiene */
@@ -203,6 +226,7 @@ const Nube = {
       lsSet("ronda-centro", centro); lsSet("ronda-seq", "0"); this.guardarCola({});
     }
     await loadAll();
+    if (!S.staff.length || !S.personas.length) lsSet("ronda-seq", "0");
     /* Si este celular perdió sus datos guardados (el navegador los borró) pero conserva el contador,
        la bajada no trae nada y la persona no aparece: se baja todo de nuevo desde cero. */
     if (!staffById(r.staff)) lsSet("ronda-seq", "0");
@@ -292,10 +316,32 @@ function lsDel(k) { try { localStorage.removeItem(LS + k); } catch (e) {} }
 /* Registros y ausencias llevan número de versión del servidor (_seq) para no pisarse entre celulares */
 const conVersion = (tienda) => tienda === "registros" || tienda === "ausencias";
 const SeqBorrados = {};
-function cerrarPorSesion() {
+/* La sesión dejó de valer (coordinación cambió la contraseña o quitó el acceso, o venció): se vuelve a la entrada y
+   en el celular no quedan nombres, remedios ni registros. Lo que todavía no se envió espera en su cola. */
+function cerrarPorSesion(msg) {
   if (!S.user) return;
   Sound.stop(); S.user = null; lsDel("ronda-sesion"); lsDel("ronda-token"); ui = UI0();
-  ui.loginMsg = "Por seguridad, entrá de nuevo con tu usuario."; render();
+  ui.loginMsg = msg || "Por seguridad, entrá de nuevo con tu usuario."; render();
+  limpiarCelular().then(() => { if (!S.user) render(); });
+}
+/* Deja el celular sin datos guardados. La cola de lo que falta enviar (ronda-cola) no se toca: sube cuando alguien del equipo vuelve a entrar. */
+async function limpiarCelular() {
+  clearTimeout(Nube._t); Nube._gen++; // lo que una sincronización en curso traiga después ya no se escribe
+  for (let i = 0; Nube._corriendo && i < 60; i++) await new Promise((ok) => setTimeout(ok, 100));
+  try { if (lsGet("ronda-avisos")) { const sub = await Nube.suscripcion(); if (sub) await sub.unsubscribe(); lsDel("ronda-avisos"); } } catch (e) {} // avisos con la app cerrada (web): son de la sesión
+  try { await DB.clearAll(); lsSet("ronda-seq", "0"); lsDel("ronda-ultima"); Nube.ultima = null; Nube._relojTs = 0; Nube.relojDif = 0; if (!S.user) await loadAll(); } catch (e) {}
+}
+/* Minutos de reloj «de pared» de una fecha, en la zona del celular o en la indicada */
+function paredMin(d, tz) {
+  if (!tz) return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) / 60000;
+  const p = {};
+  for (const x of new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(d)) p[x.type] = +x.value;
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute) / 60000;
+}
+/* Cuántos minutos está corrido el reloj de este celular respecto de la hora de Uruguay: zona horaria mal puesta + reloj adelantado o atrasado */
+function desfaseReloj() {
+  if (DEMO) return 0;
+  try { const d = new Date(); return Math.round(paredMin(d) - paredMin(d, "America/Montevideo") + (Nube.relojDif || 0) / 60000); } catch (e) { return 0; }
 }
 const isTyping = () => { const a = document.activeElement; return !!(a && a.matches("input,textarea,select")); };
 const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

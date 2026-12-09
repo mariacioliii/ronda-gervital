@@ -115,6 +115,16 @@ const Alarm = {
       const pend = r ? r.items.filter((t) => abierta(estado(t))) : [];
       if (pend.length) { this.disparar(x.kind, r, pend, true); return; }
     }
+    /* «Recordarme en…»: suena a la hora elegida si esas tomas siguen sin registrar */
+    for (const r of rondas) {
+      const rec = r.items.filter((t) => t.r?.estado === "pospuesta" && t.r.posp && abierta(estado(t)));
+      for (const hp of new Set(rec.map((t) => t.r.posp))) {
+        const m0 = mins(hp), key = "p" + r.hora + hp;
+        if (ahora < m0 || ahora > m0 + S.cfg.margen || ya.includes(key)) continue;
+        const its = rec.filter((t) => t.r.posp === hp);
+        this.marcar(key); this.disparar(its.some((t) => estado(t) === "atrasada") ? "atraso" : "ronda", r, its, true); return;
+      }
+    }
     for (const r of rondas) {
       const h = mins(r.hora);
       const pendientes = r.items.filter((t) => abierta(estado(t)));

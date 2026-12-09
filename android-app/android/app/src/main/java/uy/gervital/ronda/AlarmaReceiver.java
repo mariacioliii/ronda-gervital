@@ -22,7 +22,10 @@ public class AlarmaReceiver extends BroadcastReceiver {
                 try {
                     org.json.JSONObject r = Alarmas.servidor(app, 3000);
                     if (r == null) {
-                        if (Alarmas.ultimoFallo == 1) it.putExtra("body", (intent.getStringExtra("body") == null ? "" : intent.getStringExtra("body") + "\n") + "Sin conexión. No se pudo comprobar si ya fue registrada: abrí Ronda antes de dar nada.");
+                        // No se pudo saber: suena igual y dice por qué. El texto cuenta el hecho, no indica qué hacer con la medicación.
+                        String base = intent.getStringExtra("body") == null ? "" : intent.getStringExtra("body") + "\n";
+                        if (Alarmas.ultimoFallo == 1) it.putExtra("body", base + "Sin conexión. Este celular no pudo comprobar si otra persona ya registró esta ronda.");
+                        else if (Alarmas.ultimoFallo == 3) it.putExtra("body", base + "La sesión de este celular venció: no pudo comprobar si la ronda ya fue registrada. Hay que entrar de nuevo en Ronda.");
                     } else if (!Alarmas.sucio(app)) {
                         org.json.JSONObject x = Alarmas.buscar(r, id.substring(0, 10), id.substring(11, 16));
                         if (x == null) sonar = false;

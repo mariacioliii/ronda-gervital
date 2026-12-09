@@ -29,6 +29,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - name: "Número de compilación (el mismo de la web, ronda3/js/version.js)"
+        run: |
+          comp=$(grep -oE 'RONDA_COMP *= *[0-9]+' ../ronda3/js/version.js | grep -oE '[0-9]+$')
+          test -n "$comp"
+          echo "RONDA_COMP=$comp" >> "$GITHUB_ENV"
+          echo "Compilación $comp"
       - name: Instalar Capacitor
         run: npm ci
       - name: Copiar la app web adentro del proyecto Android
@@ -56,7 +62,7 @@ jobs:
           gh release delete ronda-prueba --yes --cleanup-tag || true
           gh release create ronda-prueba salida/ronda-prueba.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title "Ronda · Prueba (compilación ${GITHUB_RUN_NUMBER})" \
+            --title "Ronda · Prueba (4.2, compilación ${RONDA_COMP})" \
             --notes "App de prueba, independiente de Ronda. Se instala al lado de la app publicada, usa solo el entorno de pruebas y datos ficticios. No usar con medicación real."
       - uses: actions/upload-artifact@v4
         with:
@@ -72,5 +78,5 @@ jobs:
           gh release delete android-latest --yes --cleanup-tag || true
           gh release create android-latest salida/ronda-gervital.apk \
             --target "$GITHUB_SHA" \
-            --title "Ronda para Android (versión de prueba ${GITHUB_RUN_NUMBER})" \
+            --title "Ronda para Android (4.2, compilación ${RONDA_COMP})" \
             --notes "Descargá ronda-gervital.apk desde el celular Android e instalala. Solo para pruebas con datos de ejemplo."

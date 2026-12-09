@@ -20,9 +20,12 @@ import java.lang.ref.WeakReference;
 public class AlarmaActivity extends Activity {
     private static WeakReference<AlarmaActivity> abierta = new WeakReference<>(null);
 
+    /** true mientras se espera que la persona desbloquee el celular para abrir Ronda: la pantalla no se cierra sola. */
+    private volatile boolean esperandoDesbloqueo = false;
+
     static void cerrarSiAbierta() {
         AlarmaActivity a = abierta.get();
-        if (a != null) a.runOnUiThread(a::finish);
+        if (a != null && !a.esperandoDesbloqueo) a.runOnUiThread(a::finish);
     }
 
     @Override
@@ -30,12 +33,11 @@ public class AlarmaActivity extends Activity {
         super.onCreate(b);
         abierta = new WeakReference<>(this);
         if (Build.VERSION.SDK_INT >= 27) {
+            // Se muestra sobre la pantalla de bloqueo. No se pide desbloquear al aparecer: el PIN taparía la alarma.
             setShowWhenLocked(true);
             setTurnScreenOn(true);
-            KeyguardManager km = getSystemService(KeyguardManager.class);
-            if (km != null) km.requestDismissKeyguard(this, null);
         } else {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         armar();
@@ -79,13 +81,7 @@ public class AlarmaActivity extends Activity {
         c.setPadding(0, dp(10), 0, 0);
 
         Button ver = boton("Registrar Ronda", Color.WHITE, noche, 21);
-        ver.setOnClickListener(v -> {
-            AlarmaService.parar(this);
-            Intent it = new Intent(this, MainActivity.class);
-            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(it);
-            finish();
-        });
+        ver.setOnClickListener(v -> registrar());
         Button posp = boton("Posponer 10 minutos", Color.TRANSPARENT, Color.WHITE, 19);
         posp.setOnClickListener(v -> { AlarmaService.posponer(this); finish(); });
         TextView apagar = new TextView(this);
@@ -114,6 +110,33 @@ public class AlarmaActivity extends Activity {
             return in;
         });
         setContentView(col);
+    }
+
+    /** «Registrar Ronda»: apaga la alarma y abre la app. Si el celular está bloqueado, recién acá pide el PIN o el patrón.
+     *  «Posponer» y «Apagar» funcionan sin desbloquear, como en cualquier despertador. */
+    private void registrar() {
+        esperandoDesbloqueo = true;
+        AlarmaService.parar(this);
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        if (Build.VERSION.SDK_INT >= 26 && km != null && km.isKeyguardLocked()) {
+            km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                @Override public void onDismissSucceeded() { abrirRonda(); }
+                @Override public void onDismissCancelled() { esperandoDesbloqueo = false; finish(); }
+                @Override public void onDismissError() { abrirRonda(); }
+            });
+        } else {
+            abrirRonda();
+        }
+    }
+
+    private void abrirRonda() {
+        esperandoDesbloqueo = false;
+        try {
+            Intent it = new Intent(this, MainActivity.class);
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(it);
+        } catch (Exception e) { /* si Android no deja abrirla, queda el ícono de Ronda */ }
+        finish();
     }
 
     /** "Ronda de las 16:20" → "16:20" (si no hay hora, deja el título como está) */

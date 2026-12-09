@@ -78,13 +78,17 @@ end $$;
 create or replace function public.ronda_entrar2(p_usuario text, p_pass text)
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
-declare u text := lower(trim(coalesce(p_usuario, ''))); r record; t text;
+declare u text := left(lower(trim(coalesce(p_usuario, ''))), 64); r record; t text; -- el usuario se recorta: nadie puede llenar la tabla de intentos con textos enormes
 begin
   delete from public.intentos where cuando < now() - interval '15 minutes';
   if (select count(*) from public.intentos where usuario = u) >= 8 then raise exception 'muchos intentos'; end if;
   select * into r from public.cuentas where usuario = u and activo;
+  if r is null then
+    -- Usuario que no existe: se hace la misma cuenta que con uno real, para que el tiempo de respuesta no delate qué usuarios existen
+    perform extensions.crypt(coalesce(p_pass, ''), extensions.gen_salt('bf', 10));
+  end if;
   if r is null or r.hash <> extensions.crypt(coalesce(p_pass, ''), r.hash) then
-    insert into public.intentos (usuario) values (u);
+    if (select count(*) from public.intentos) < 2000 then insert into public.intentos (usuario) values (u); end if;
     return null;
   end if;
   delete from public.intentos where usuario = u;

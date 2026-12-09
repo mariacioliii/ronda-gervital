@@ -80,7 +80,8 @@ public final class Alarmas {
        Por eso este celular le pregunta al servidor qué rondas siguen con tomas sin registrar:
        cada tanto (RefrescoWorker) y justo antes de sonar (AlarmaReceiver). */
 
-    /** 0 = respondió · 1 = sin conexión o error de red · 2 = no se puede preguntar (sin sesión o servidor sin la función). */
+    /** 0 = respondió · 1 = sin conexión o error de red · 2 = no se puede preguntar (sin sesión guardada o servidor sin la función)
+     *  · 3 = el servidor dice que la sesión de este celular ya no vale (cambiaron la contraseña, quitaron el acceso o venció). */
     static volatile int ultimoFallo = 0;
 
     private static JSONObject consulta(Context ctx) {
@@ -118,16 +119,32 @@ public final class Alarmas {
             JSONObject cuerpo = new JSONObject().put("p_token", token).put("p_dias", 7);
             try (java.io.OutputStream o = c.getOutputStream()) { o.write(cuerpo.toString().getBytes("UTF-8")); }
             int cod = c.getResponseCode();
-            if (cod != 200) { ultimoFallo = cod >= 500 ? 1 : 2; return null; }
-            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-            try (java.io.InputStream in = c.getInputStream()) { byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) buf.write(b, 0, n); }
-            JSONObject r = new JSONObject(buf.toString("UTF-8"));
+            if (cod != 200) {
+                String err = "";
+                try { err = leer(c.getErrorStream()); } catch (Throwable e) { /* sin cuerpo */ }
+                ultimoFallo = cod >= 500 ? 1 : err.contains("sesion vencida") ? 3 : 2;
+                return null;
+            }
+            JSONObject r = new JSONObject(leer(c.getInputStream()));
             if (r.optJSONArray("rondas") == null) { ultimoFallo = 2; return null; }
             ultimoFallo = 0;
             return r;
         } catch (Throwable e) {
             ultimoFallo = 1; return null;
         } finally { if (c != null) c.disconnect(); }
+    }
+
+    private static String leer(java.io.InputStream in) throws java.io.IOException {
+        if (in == null) return "";
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        try (java.io.InputStream i = in) { byte[] b = new byte[8192]; int n; while ((n = i.read(b)) > 0) buf.write(b, 0, n); }
+        return buf.toString("UTF-8");
+    }
+
+    /** La última alarma que sonó en este celular (la app la consulta para no repetir en pantalla una ronda que ya se atendió acá). */
+    static void anotarUltima(Context ctx, String id, String tipo) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("ultimaId", id == null ? "" : id).putString("ultimaTipo", tipo == null ? "ronda" : tipo).putLong("ultimaTs", System.currentTimeMillis()).apply();
     }
 
     /** La ronda (fecha "AAAA-MM-DD", hora "HH:MM") en la respuesta del servidor, o null si ya no tiene tomas sin registrar o cambió de hora. */

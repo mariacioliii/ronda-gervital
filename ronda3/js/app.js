@@ -200,20 +200,27 @@ const A = {
       if (String(e.message).includes("ya hay")) { ui.modo = "login"; await DB.clearAll(); Nube.salir(); await loadAll(); }
     } finally { ui.ocupado = false; }
   },
-  /* Al cerrar sesión no quedan nombres, remedios ni registros en el celular, salvo que haya registros sin enviar:
-     esos se conservan hasta que haya conexión, para no perderlos. Para volver a entrar siempre hace falta internet. */
-  async logout() {
+  /* Cerrar sesión se confirma: el celular deja de avisar las rondas hasta que alguien entre, y para entrar hace falta internet.
+     Si hay registros sin enviar, la hoja lo dice antes de salir. */
+  logout() {
+    if (DEMO) return A.demoSalir();
+    ui.form = null; openSheet("salir");
+    if (Nube.activa && Nube.pendientes().size && navigator.onLine) Nube.sincronizar().then(() => { if (ui.sheet && ui.sheet.s === "salir") render(); });
+  },
+  /* Al cerrar sesión no quedan nombres, remedios ni registros guardados en el celular. Si había registros sin enviar, quedan aparte
+     (solo esos) y suben cuando alguien del equipo vuelve a entrar. Para volver a entrar siempre hace falta internet. */
+  async logoutOk() {
     if (DEMO) return A.demoSalir();
     Sound.stop();
     const nube = Nube.activa;
+    for (let i = 0; Nube._corriendo && i < 60; i++) await espera(100);
     if (nube && Nube.pendientes().size && navigator.onLine) { try { await Nube.sincronizar(); } catch (e) {} }
-    const quedan = nube ? Nube.pendientes().size : 0;
+    /* Los avisos con la app cerrada (versión web) son de quien tiene la sesión: al salir, este celular deja de recibirlos */
+    if (nube && lsGet("ronda-avisos")) { try { await Promise.race([Nube.desactivarAvisos(), espera(2500)]); } catch (e) {} }
     S.user = null; lsDel("ronda-sesion"); Nube.cerrarSesion(); ui = UI0();
-    if (nube && !quedan) {
-      try { await DB.clearAll(); lsSet("ronda-seq", "0"); lsDel("ronda-ultima"); await loadAll(); } catch (e) {}
-    } else if (quedan) {
-      setTimeout(() => toast(`${quedan === 1 ? "Queda 1 registro sin enviar" : `Quedan ${quedan} registros sin enviar`}. Se guardan en este celular hasta que haya conexión.`, false, "info"), 300);
-    }
+    if (nube) await limpiarCelular();
+    const quedan = nube ? Nube.pendientes().size : 0;
+    if (quedan) ui.loginMsg = `${quedan === 1 ? "Quedó 1 registro sin enviar" : `Quedaron ${quedan} registros sin enviar`} en este celular. ${quedan === 1 ? "Se envía" : "Se envían"} cuando alguien del equipo entre con internet.`;
   },
   /* Demostración */
   demoSalir() { location.href = location.pathname; },
@@ -231,7 +238,8 @@ const A = {
     if (s === "editreg") {
       const t = tomaPorId(d.id); const r = t.r;
       if (r?.conflicto?.length) { ui.form = { res: "", i: "", nota: "" }; openSheet("conflicto", { id: d.id }); return; }
-      ui.form = { estado: r?.estado === "nodada" ? "nodada" : "dada", horaReal: r?.horaReal || (t.fecha === today() ? nowHM() : t.hora), motivo: r?.motivo || "", nota: r?.nota || "" };
+      /* Sin registro válido (sin registrar o registro quitado) no viene nada elegido: quien registra elige el estado y escribe la hora */
+      ui.form = esFinal(r) ? { estado: r.estado === "nodada" ? "nodada" : "dada", horaReal: r.horaReal || "", motivo: r.motivo || "", nota: r.nota || "" } : { estado: "", horaReal: "", motivo: "", nota: "" };
     } else if (s === "conflicto") { ui.form = { res: "", i: "", nota: "" };
     } else if (s === "nodio" || s === "cuando") {
       ui.form = { motivo: "", nota: "", horaReal: "" };
@@ -281,6 +289,7 @@ const A = {
   },
   guardarCuando(d) {
     const h = normHora(ui.form.horaReal); if (!h) return;
+    if (tomaPorId(d.id).fecha === today() && mins(h) > nowMin() + 5) { toast("Esa hora todavía no llegó. Revisá la hora.", false, "info"); return; }
     const todas = ui.sheet.ids || [d.id];
     const ya = yaRegistradas(todas);
     const ids = todas.filter((id) => !ya.some((t) => t.id === id));
@@ -309,10 +318,12 @@ const A = {
     ids.forEach((id, i) => { const t = tomaPorId(id); setReg(id, { ...regBase(t), estado: "pospuesta", posp: h }, { join: i > 0 }); });
     const t = tomaPorId(ids[0]);
     ui.sheet = null;
-    toast(`${ids.length > 1 ? plural(ids.length, "toma") : t.m.nombre} de ${primerNombre(t.p.nombre)}: para las ${h}`, true);
+    toast(`Te lo recuerdo a las ${h}. ${ids.length > 1 ? "Siguen" : "Sigue"} sin registrar.`, true);
   },
   guardarEdit(d) {
     const t = tomaPorId(d.id); const f = ui.form;
+    if (!f.estado || (f.estado === "dada" && !normHora(f.horaReal))) return;
+    if (f.estado === "dada" && t.fecha === today() && mins(normHora(f.horaReal)) > nowMin() + 5) { toast("Esa hora todavía no llegó. Revisá la hora.", false, "info"); return; }
     if (f.estado === "nodada" && !f.motivo) { f.motivo = "Otro motivo"; }
     const h = normHora(f.horaReal) || nowHM();
     const data = { ...regBase(t), estado: f.estado, horaReal: f.estado === "dada" ? h : (t.r?.horaReal || nowHM()), motivo: f.estado === "nodada" ? f.motivo : "", nota: f.nota || "", posp: null };
@@ -443,7 +454,7 @@ const A = {
     delete out.pin; delete out.salt; delete out.cambiarPin; delete out.ejemplo; delete out.pass; delete out._nuevo;
     ui.ocupado = true; ui.uErr = null; render();
     try { await Nube.cuentaGuardar(out.id, usuario, u.pass || null, out.activo); }
-    catch (e) { ui.ocupado = false; if (e.message === "sesion") { cerrarPorSesion(); return; } ui.uErr = e.message === "ocupado" ? "Ese usuario ya existe. Elegí otro." : e.message === "permiso" ? "Solo quien administra puede crear o cambiar usuarios." : e.message === "corta" ? `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.` : e.message === "comun" ? PASS_COMUN : e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : "No se pudo guardar. Probá de nuevo."; return; }
+    catch (e) { ui.ocupado = false; if (e.message === "sesion") { cerrarPorSesion(); return; } ui.uErr = e.message === "ocupado" ? "Ese usuario ya existe. Elegí otro." : e.message === "permiso" ? "Solo coordinación puede crear o cambiar usuarios." : e.message === "corta" ? `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.` : e.message === "comun" ? PASS_COMUN : e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : "No se pudo guardar. Probá de nuevo."; return; }
     ui.ocupado = false;
     saveStaff(out);
     if (out.id === S.user.id) S.user = out;
@@ -518,17 +529,24 @@ const A = {
     if (Nube.activa) { await Nube.subirTodo(); await Nube.sincronizar(); }
     location.reload();
   },
+  /* La planilla descargada sale del celular: la baja coordinación. Lleva los cambios de cada registro (correcciones, registros quitados, revisiones). */
   exportCSV() {
+    if (!esAdmin()) return;
     const H = ui.hf; const hasta = today();
     const desde = H.rango === "hoy" ? hasta : addDays(hasta, -(+H.rango - 1));
     let items = historial(desde, hasta);
     if (H.pid) items = items.filter((x) => x.p.id === H.pid);
-    if (H.estado) items = items.filter((x) => x.e === H.estado);
-    const rows = [["Fecha", "Hora indicada", "Hora real", "Persona", "Medicamento", "Dosis", "Estado", "Motivo", "Nota", "Registró", "Corregida"]];
-    items.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora)).forEach((x) => rows.push([
-      x.fecha, x.hora || "", x.r?.horaReal || "", x.p.nombre, x.m?.nombre || "", x.m?.dosis || "", ESTADO_TXT[x.e], x.r?.motivo || x.a?.motivo || "", x.r?.nota || "", x.r ? staffNombre(x.r.por) : x.a ? staffNombre(x.a.por) : "", x.r?.ediciones?.length ? "Sí" : "",
-    ]));
-    descargar(`historial-medicacion-${desde}-a-${hasta}.csv`, "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n"), "text/csv;charset=utf-8");
+    if (H.estado === "conflicto") items = items.filter((x) => x.r?.conflicto?.length);
+    else if (H.estado) items = items.filter((x) => x.e === H.estado);
+    const rows = [["Fecha", "Hora indicada", "Hora real", "Persona", "Medicamento", "Dosis", "Estado", "Motivo", "Nota", "Registró", "Cambios"]];
+    items.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora)).forEach((x) => {
+      const vale = esFinal(x.r); // un registro quitado no aporta hora, motivo ni autor: va todo en «Cambios»
+      rows.push([
+        x.fecha, x.hora || "", vale ? x.r.horaReal || "" : "", x.p.nombre, x.m?.nombre || "", x.m?.dosis || "", ESTADO_TXT[x.e],
+        vale ? x.r.motivo || "" : x.a?.motivo || "", vale ? x.r.nota || "" : "", vale ? staffNombre(x.r.por) : x.a ? staffNombre(x.a.por) : "", cambiosTxt(x.r),
+      ]);
+    });
+    descargar(`historial-medicacion-${desde}-a-${hasta}.csv`, "\uFEFF" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n"), "text/csv;charset=utf-8");
     if (!window.RONDA_ARTIFACT) toast(`Se descargó el historial (${plural(items.length, "fila")})`);
   },
   copiarExport(d, el) {
@@ -553,7 +571,7 @@ const A = {
   nubeSalir() { Nube.salir(); ui.sheet = null; toast("Este celular dejó de compartir datos. Lo que tiene queda guardado acá."); },
   async unirOk() {
     const f = ui.form || {}; ui.nubeErr = null; ui.nubeOcupada = true; render();
-    try { await Nube.unirse(f.unir, true); ui.nubeOcupada = false; ui.sheet = null; ui.form = null; toast(S.staff.length ? "Listo. Entrá con tu PIN." : "Te uniste. Todavía no hay datos cargados."); }
+    try { await Nube.unirse(f.unir, true); ui.nubeOcupada = false; ui.sheet = null; ui.form = null; toast(S.staff.length ? "Listo. Entrá con tu usuario." : "Te uniste. Todavía no hay datos cargados."); }
     catch (e) { ui.nubeOcupada = false; ui.nubeErr = e.message === "red" ? "Necesitás internet para unirte." : "Ese link no funciona. Pedí que te lo manden de nuevo."; }
   },
 
@@ -750,20 +768,18 @@ window.addEventListener("scroll", () => { const t = $(".topbar"); if (t) t.class
 document.addEventListener("click", (ev) => { if (ev.target.closest("#vista")) Vista.toggle(); });
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(true); });
-window.addEventListener("online", () => { Nube.sincronizar().then(() => { if (listo && !ui.sheet && !isTyping()) render(); }); });
+window.addEventListener("online", () => { if (!S.user) { render(); return; } Nube.sincronizar().then(() => { if (listo && !ui.sheet && !isTyping()) render(); }); });
 window.addEventListener("offline", () => { if (Nube.activa) Nube.estado = "sinred"; if (listo && !ui.sheet && !isTyping()) render(); });
 
 /* ---------- Reloj ---------- */
 function tick(force) {
   if (!listo) return;
-  // cierre de sesión por inactividad
-  if (S.user && staffById(S.user.id)?.activo === false) {
-    S.user = null; lsDel("ronda-sesion"); ui = UI0(); ui.loginMsg = "Tu usuario ya no tiene acceso."; render(); return;
-  }
+  // coordinación le quitó el acceso a este usuario: sale y el celular queda sin datos
+  if (S.user && staffById(S.user.id)?.activo === false) { cerrarPorSesion("Tu usuario ya no tiene acceso."); return; }
   const m = nowMin();
   $$(".js-hora").forEach((e) => (e.textContent = hm(m)));
   if (S.staff.length) Alarm.check();
-  if (Nube.activa && (force || Date.now() - (Nube.ultima || 0) > 20000)) Nube.sincronizar();
+  if (Nube.activa && S.user && (force || Date.now() - (Nube.ultima || 0) > 20000)) Nube.sincronizar(); // sin sesión no se baja nada
   if (m !== lastMin || force) { lastMin = m; if (S.user && !ui.sheet) renderSoft(); }
 }
 
@@ -784,7 +800,7 @@ async function start() {
   else if (sid && Nube.activa && staffById(sid) && staffById(sid).activo !== false) iniciarSesion(staffById(sid), true);
   else if (!S.user) Nube.hayCuentas().then((hay) => { if (!hay && !S.user) { ui.modo = "crear"; render(); } }).catch(() => {});
   render();
-  if (Nube.activa) { Nube.sincronizar(); Nube.pideSesion().then((si) => { if (si) cerrarPorSesion(); }).catch(() => {}); }
+  if (Nube.activa && S.user) { Nube.sincronizar(); Nube.pideSesion().then((si) => { if (si) cerrarPorSesion(); }).catch(() => {}); }
   setInterval(tick, 10000);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && !window.RONDA_SINGLE) {
     navigator.serviceWorker.register("sw.js").catch(() => {});

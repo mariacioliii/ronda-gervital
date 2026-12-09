@@ -88,7 +88,8 @@ function descargar(nombre, contenido, tipo = "text/plain") {
   a.href = url; a.download = nombre; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
 }
-const csvCell = (v) => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+/* Una celda que empieza con = + - @ se abre en Excel como fórmula: se le antepone un apóstrofo para que quede como texto */
+const csvCell = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 /* CSV con ; o , (detecta separador) */
 function parseCSV(text) {
