@@ -80,11 +80,11 @@ async function revisarCentro(centro: string, t: ReturnType<typeof ahora>) {
     const t0 = mins(hora);
     const quienes = [...new Set(tomas.map((x) => x.quien))];
     if (t.min >= t0 && t.min < t0 + VENTANA && await unaVez(centro, `${t.iso}|${hora}|ronda`)) {
-      enviados += await enviar(centro, { titulo: `Ronda de las ${hora}`, cuerpo: `${plural(quienes.length, "persona")}: ${quienes.join(", ")}`, tag: `ronda-${hora}` });
+      enviados += await enviar(centro, { titulo: `Ronda de las ${hora}`, cuerpo: `${plural(quienes.length, "persona")} · ${plural(tomas.length, "toma")}. Abrí Ronda para verlas.`, tag: `ronda-${hora}` });
     }
     const faltan = tomas.filter((x) => !["dada", "nodada"].includes(reg.get(x.id)?.estado));
     if (faltan.length && t.min >= t0 + margen && t.min < t0 + margen + VENTANA && await unaVez(centro, `${t.iso}|${hora}|atraso`)) {
-      enviados += await enviar(centro, { titulo: `Quedan tomas sin dar`, cuerpo: `${plural(faltan.length, "toma")} de la ronda de las ${hora}: ${[...new Set(faltan.map((x) => x.quien))].join(", ")}`, tag: `atraso-${hora}` });
+      enviados += await enviar(centro, { titulo: `Ronda atrasada · ${hora}`, cuerpo: `${plural(new Set(faltan.map((x) => x.quien)).size, "persona")} · ${faltan.length === 1 ? "1 toma sin registrar" : faltan.length + " tomas sin registrar"}. Abrí Ronda para verlas.`, tag: `atraso-${hora}` });
     }
   }
   // Tomas que se dejaron "para más tarde"

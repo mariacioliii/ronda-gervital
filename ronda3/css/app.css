@@ -1523,3 +1523,11 @@ html.zoom-alto .hrow .hh small { display: inline; margin-left: 8px; }
 .sync-bar button { min-height: 48px; padding: 0 16px; border-radius: 999px; background: #fff; color: var(--ink); font-weight: 600; font-size: calc(15px * var(--ts)); }
 .sync-bar button:disabled { opacity: .6; }
 .al-sin { margin: 18px 0 0; max-width: 32ch; font-size: calc(15px * var(--ts)); line-height: 1.4; color: rgba(255, 255, 255, .86); }
+
+/* «Otra opción» no entra en una fila en celulares angostos: dos filas, «Se la di» abajo a todo el ancho */
+@media (max-width: 399px) {
+  .pc-acts:not(.tarde) { grid-template-columns: 1fr 1fr; }
+  .pc-acts:not(.tarde) .a-dar { grid-column: 1 / -1; }
+  .pc.falta .pc-acts { display: flex; }
+}
+@media (min-width: 400px) { .pc-acts:not(.tarde) { grid-template-columns: auto auto 1fr; } }

@@ -4,6 +4,7 @@
 const CFG0 = {
   id: "cfg",
   centro: "Gervital",
+  antes: 15,         // minutos antes de la hora desde los que se puede REGISTRAR (la app no lo indica; a validar con Mery)
   margen: 30,        // minutos: después de esto la toma figura como atrasada
   limite: 120,       // minutos: después de esto queda "sin registrar"
   autoLogout: 5,     // minutos sin uso para cerrar la sesión

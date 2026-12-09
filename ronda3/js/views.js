@@ -202,7 +202,8 @@ function vHoyAgenda(rondas, min, top, iso) {
 function vPaciente(g, st, i) {
   const p = g.p;
   const pend = g.tomas.filter(abiertaT);
-  const temprano = st === "prox";
+  const antes = S.cfg.antes ?? 15;
+  const temprano = st === "prox" && mins(g.tomas[0].hora) - nowMin() > antes;
   const prev = st === "bad" || pend.some((t) => estado(t) === "sinreg");
   const ids = pend.map((t) => t.id).join(",");
   const recien = ui.recien && g.tomas.some((t) => ui.recien.includes(t.id));
@@ -227,9 +228,9 @@ function vPaciente(g, st, i) {
   }).join("");
   const nota = p.notas ? `<span class="pc-nota">${esc(p.notas)}</span>` : "";
   const acts = !pend.length ? "" : temprano
-    ? `<div class="pc-acts"><button class="a2" data-act="ausencia" data-pid="${p.id}">No vino</button><span class="pc-hint">Se registra desde las ${hm(mins(g.tomas[0].hora) - 15)}</span></div>`
+    ? `<div class="pc-acts"><button class="a2" data-act="ausencia" data-pid="${p.id}">No vino</button><span class="pc-hint">Se registra desde las ${hm(mins(g.tomas[0].hora) - antes)}</span></div>`
     : `<div class="pc-acts">
-        <button class="a2" data-act="sheet" data-s="otra" data-id="${pend[0].id}" data-ids="${ids}">Otra</button>
+        <button class="a2" data-act="sheet" data-s="otra" data-id="${pend[0].id}" data-ids="${ids}">Otra opción</button>
         <button class="a2" data-act="ausencia" data-pid="${p.id}">No vino</button>
         <button class="a-dar" data-act="darTodas" data-ids="${ids}" ${prev ? 'data-prev="1"' : ""}>${ic("check", "s")}${pend.length > 1 ? `Se las di · ${pend.length}` : "Se la di"}</button>
       </div>`;
