@@ -246,7 +246,7 @@ function vPaciente(g, st, i) {
   const algunaNo = g.tomas.some((t) => estado(t) === "nodada");
   const tono = !pend.length ? (algunaNo ? "nolatomo" : "lista") : temprano ? "pend falta" : prev || pend.some((t) => estado(t) === "atrasada") ? "tarde" : "pend";
   return `<article class="pc ${tono} ${recien ? "recien" : ""}" data-pid="${p.id}" style="--i:${i}">
-    <button class="pc-who" data-act="ficha" data-pid="${p.id}">${avatar(p)}<span class="pc-nm"><b>${esc(p.nombre)}</b>${nota}</span>${pend.length ? `<span class="pc-tag">${tono === "tarde" ? "Atrasada" : temprano ? `A las ${esc(g.tomas[0].hora)}` : "Pendiente"}</span>` : ""}${!pend.length ? (algunaNo ? `<span class="pc-tag no">No la tomó</span>` : `<span class="pc-ok" aria-label="Lista">${ic("check", "s")}</span>`) : ""}</button>
+    <button class="pc-who" data-act="ficha" data-pid="${p.id}">${avatar(p)}<span class="pc-nm"><b>${esc(p.nombre)}</b>${nota}</span>${pend.length ? `<span class="pc-tag">${tono === "tarde" ? "Atrasada" : temprano ? `A las ${esc(g.tomas[0].hora)}` : "Pendiente"}</span>` : ""}${!pend.length ? (algunaNo ? `<span class="pc-tag no">No dada</span>` : `<span class="pc-ok" aria-label="Lista">${ic("check", "s")}</span>`) : ""}</button>
     <ul class="pc-meds">${meds}</ul>
     ${acts}
   </article>`;
@@ -528,7 +528,7 @@ function vImportar() {
 }
 
 /* ---------- Hojas ---------- */
-/* Un registro dicho en palabras: «La tomó 09:05», «No la tomó, se negó a tomarla», «Quitó el registro» */
+/* Un registro dicho en palabras: «Dada 09:05», «No dada, se negó a tomarla», «Quitó el registro» */
 function vHuella(v, largo) {
   if (!v) return "";
   if (v.borrado || v.estado === "anulada") return "Quitó el registro";
