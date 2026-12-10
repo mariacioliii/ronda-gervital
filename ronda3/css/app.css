@@ -1571,3 +1571,7 @@ html.zoom-alto .hrow .hh small { display: inline; margin-left: 8px; }
 .tab .badge, html.w980 .side .nav .badge { background: var(--uva); color: #fff; }
 .ag.now .ag-tx::before { background: var(--uva); }
 .al-dot { background: #E3C5D1; }
+/* La alarma de atraso va en bermellón: no se parece al bordó noche de la alarma de ronda */
+.alarm.atraso { background: #B5330A; }
+.alarm.atraso .al-posp { color: #B5330A; }
+.alarm.atraso .al-k, .alarm.atraso .al-off { color: #fff; }
