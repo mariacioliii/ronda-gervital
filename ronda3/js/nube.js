@@ -87,6 +87,7 @@ const Nube = {
   pendientes() { if (!this._pend) this._pend = new Set(Object.keys(this.cola())); return this._pend; },
   sinEnviar(tienda, id) { return this.activa && this.pendientes().has(`${tienda}|${id}`); },
   async sincronizar() {
+    if (this._saliendo) return; // se está cerrando la sesión: no se empieza otra ronda de envío y descarga
     if (!this.activa || this._corriendo || !navigator.onLine) { if (this.activa && !navigator.onLine) this.estado = "sinred"; return; }
     this._corriendo = true;
     try {

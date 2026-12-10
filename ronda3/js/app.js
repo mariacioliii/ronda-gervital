@@ -215,10 +215,12 @@ const A = {
     const nube = Nube.activa;
     for (let i = 0; Nube._corriendo && i < 60; i++) await espera(100);
     if (nube && Nube.pendientes().size && navigator.onLine) { try { await Nube.sincronizar(); } catch (e) {} }
+    Nube._saliendo = true; for (let i = 0; Nube._corriendo && i < 60; i++) await espera(100);
     /* Los avisos con la app cerrada (versión web) son de quien tiene la sesión: al salir, este celular deja de recibirlos */
     if (nube && lsGet("ronda-avisos")) { try { await Promise.race([Nube.desactivarAvisos(), espera(2500)]); } catch (e) {} }
     S.user = null; lsDel("ronda-sesion"); Nube.cerrarSesion(); ui = UI0();
     if (nube) await limpiarCelular();
+    Nube._saliendo = false;
     const quedan = nube ? Nube.pendientes().size : 0;
     if (quedan) ui.loginMsg = `${quedan === 1 ? "Quedó 1 registro sin enviar" : `Quedaron ${quedan} registros sin enviar`} en este celular. ${quedan === 1 ? "Se envía" : "Se envían"} cuando alguien del equipo entre con internet.`;
   },
