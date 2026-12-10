@@ -284,6 +284,6 @@ function historial(desde, hasta) {
 }
 
 const ESTADO_TXT = {
-  dada: "La tomó", nodada: "No la tomó", pendiente: "Pendiente", pospuesta: "Pospuesta", atrasada: "Atrasada",
+  dada: "Dada", nodada: "No dada", pendiente: "Pendiente", pospuesta: "Pospuesta", atrasada: "Atrasada",
   sinreg: "Sin registrar", proxima: "Más tarde", ausente: "No vino", ausencia: "No vino", quitado: "Registro quitado",
 };

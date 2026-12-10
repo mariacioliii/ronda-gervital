@@ -286,7 +286,7 @@ const A = {
     ui.sheet = null;
     if (ya.length) { toast(avisoYa(ya), false, "info"); return; }
     const completa = t.fecha === today() && tomasDe(today()).filter((x) => x.hora === t.hora && estado(x) !== "ausente").every((x) => !abiertaT(x));
-    toast(completa ? `Ronda de las ${t.hora} completa` : `Listo: ${primerNombre(t.p.nombre)} tomó ${ids.length > 1 ? plural(ids.length, "medicamento") : t.m.nombre} a las ${nowHM()}`);
+    toast(completa ? `Ronda de las ${t.hora} completa` : `Anotado: se le ${ids.length > 1 ? "dieron " + plural(ids.length, "medicamento") : "dio " + t.m.nombre} a ${primerNombre(t.p.nombre)} a las ${nowHM()}`);
   },
   guardarCuando(d) {
     const h = normHora(ui.form.horaReal); if (!h) return;
@@ -310,7 +310,7 @@ const A = {
     ids.forEach((id, i) => { const t = tomaPorId(id); setReg(id, { ...regBase(t), estado: "nodada", motivo: f.motivo, nota: f.nota || "", horaReal: nowHM(), posp: null }, { join: i > 0 }); });
     const t = tomaPorId(ids[0]); marcarRecien(ids);
     if (ya.length) { toast(avisoYa(ya), false, "info"); return; }
-    toast(`Anotado: ${primerNombre(t.p.nombre)} no tomó ${ids.length > 1 ? plural(ids.length, "medicamento") : t.m.nombre}`, true);
+    toast(`Anotado: no se le ${ids.length > 1 ? "dieron " + plural(ids.length, "medicamento") : "dio " + t.m.nombre} a ${primerNombre(t.p.nombre)}`, true);
   },
   posponer(d) {
     const h = hm(nowMin() + +d.n);

@@ -377,12 +377,14 @@ button.li:hover, a.li:hover { background: var(--lila-2); }
 .hrow .hh { font-weight: 600; font-variant-numeric: tabular-nums; font-size: calc(17px * var(--ts)); }
 .hrow .hh small { display: block; font-size: calc(12.5px * var(--ts)); color: var(--ink-3); font-weight: 400; }
 .hrow .x { font-size: calc(14px * var(--ts)); color: var(--ink-2); }
-.resumen { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 8px; }
+.resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 8px; }
 .resumen div { padding: 14px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); }
 .resumen b { display: block; font-size: calc(26px * var(--ts)); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .resumen span { font-size: calc(13.5px * var(--ts)); color: var(--ink-2); }
 .resumen .ok b { color: var(--ok); } .resumen .no b { color: var(--bad); } .resumen .srg b { color: var(--bad); } .resumen .pc2 b { color: var(--violeta-osc); }
-html.n520 .resumen { grid-template-columns: repeat(2, 1fr); }
+html.n520 .resumen { grid-template-columns: repeat(3, 1fr); }
+.resumen-nota { margin: 2px 4px 14px; font-size: calc(13.5px * var(--ts)); color: var(--ink-2); }
+.resumen-nota[hidden] { display: none; }
 
 
 /* ---------- Formularios ---------- */
