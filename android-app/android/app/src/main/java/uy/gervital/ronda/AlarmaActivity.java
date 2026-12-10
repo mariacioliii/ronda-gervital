@@ -51,7 +51,7 @@ public class AlarmaActivity extends Activity {
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
     private void armar() {
-        int noche = Color.parseColor("#2E1634");
+        int noche = Color.parseColor("#46182C");
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -60,7 +60,7 @@ public class AlarmaActivity extends Activity {
 
         TextView k = new TextView(this);
         k.setText("atraso".equals(AlarmaService.tipoActual) ? "RONDA ATRASADA" : "RONDA ACTUAL");
-        k.setTextColor(Color.parseColor("#CDBBD1"));
+        k.setTextColor(Color.parseColor("#D9BFCA"));
         k.setTextSize(13);
         k.setLetterSpacing(0.14f);
         k.setGravity(Gravity.START);
@@ -75,7 +75,7 @@ public class AlarmaActivity extends Activity {
 
         TextView c = new TextView(this);
         c.setText(AlarmaService.textoActual);
-        c.setTextColor(Color.parseColor("#E6DAE8"));
+        c.setTextColor(Color.parseColor("#EBDCE2"));
         c.setTextSize(20);
         c.setGravity(Gravity.CENTER);
         c.setPadding(0, dp(10), 0, 0);
@@ -86,7 +86,7 @@ public class AlarmaActivity extends Activity {
         posp.setOnClickListener(v -> { AlarmaService.posponer(this); finish(); });
         TextView apagar = new TextView(this);
         apagar.setText("Apagar");
-        apagar.setTextColor(Color.parseColor("#A897AC"));
+        apagar.setTextColor(Color.parseColor("#B79CA7"));
         apagar.setTextSize(14);
         apagar.setGravity(Gravity.CENTER);
         apagar.setPadding(dp(24), dp(14), dp(24), dp(6));

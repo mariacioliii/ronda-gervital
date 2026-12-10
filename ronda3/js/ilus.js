@@ -2,7 +2,7 @@
    Reglas del sistema: colores planos de la marca (noche, uva, malva, lila, sol), sin degradados ni contornos,
    formas redondeadas, la cápsula partida en dos mitades como motivo, el tilde siempre en trazo redondo.
    Cada pieza tiene la clase "ip" y sus partes "ip-a/b/c" entran escalonadas (ver app.css). */
-const ILU_C = { noche: "#2E1634", uva: "#86428F", malva: "#C99AD1", lila: "#F3EDF4", lila2: "#E4D3E8", sol: "#F3C11B", blanco: "#FFFFFF", verde: "#1F6B4A" };
+const ILU_C = { noche: "#46182C", uva: "#5B1E36", malva: "#C99AAE", lila: "#F3E4EA", lila2: "#E9D0DA", sol: "#F3C11B", blanco: "#FFFFFF", verde: "#1F6B4A" };
 
 const capsula = (x, y, ang, w, h, top, bot) => { const r = w / 2; return `<g transform="translate(${x} ${y}) rotate(${ang})"><rect x="${-r}" y="${-h / 2}" width="${w}" height="${h}" rx="${r}" fill="${top}"/><path d="M${-r} 0H${r}V${h / 2 - r}A${r} ${r} 0 0 1 ${-r} ${h / 2 - r}Z" fill="${bot}"/><rect x="${-r + w * 0.24}" y="${-h / 2 + h * 0.14}" width="${w * 0.16}" height="${h * 0.28}" rx="${w * 0.08}" fill="#fff" opacity=".55"/></g>`; };
 

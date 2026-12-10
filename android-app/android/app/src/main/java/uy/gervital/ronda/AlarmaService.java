@@ -83,7 +83,7 @@ public class AlarmaService extends Service {
 
         Notification n = new NotificationCompat.Builder(this, Alarmas.CANAL)
             .setSmallIcon(R.drawable.ic_stat_ronda)
-            .setColor(0xFF2E1634)
+            .setColor(0xFF46182C)
             .setContentTitle(tituloActual)
             .setContentText(textoActual)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(textoActual))
