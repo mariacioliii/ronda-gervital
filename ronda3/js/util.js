@@ -3,7 +3,10 @@
 
 /* Demostración: se abre con ?demo en la dirección. Usa datos de ejemplo en una base aparte:
    no toca los datos reales, no se comparte con otros celulares y no manda avisos del sistema. */
-const DEMO = (() => { try { return new URLSearchParams(location.search).has("demo"); } catch (e) { return false; } })();
+/* EVAL: la copia para evaluación docente. Siempre es demostración, guarda sus datos aparte y nunca habla con el servidor. */
+const EVAL = !!window.RONDA_EVAL;
+const DEMO = EVAL || (() => { try { return new URLSearchParams(location.search).has("demo"); } catch (e) { return false; } })();
+const DEMO_ROL = (() => { try { return new URLSearchParams(location.search).get("demo") === "cuidadora" ? "cuidadora" : "coordinacion"; } catch (e) { return "coordinacion"; } })();
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];

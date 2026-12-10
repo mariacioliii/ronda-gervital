@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ronda · Demostración para evaluación</title>
+<link rel="icon" href="app/icons/icon-32.png" sizes="32x32">
+<style>
+@font-face{font-family:Figtree;src:url(app/fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+*{box-sizing:border-box;margin:0}
+body{font-family:Figtree,system-ui,sans-serif;color:#1E1421;background:#fff;line-height:1.45;font-size:18px}
+main{max-width:1040px;margin:0 auto;padding:56px 24px 80px}
+.top{display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end;border-bottom:1px solid #D9CEDC;padding-bottom:40px}
+h1{font-size:clamp(56px,11vw,128px);line-height:.92;letter-spacing:-.04em;font-weight:600;color:#2E1634}
+.baj{font-size:clamp(20px,2.6vw,28px);margin-top:16px;max-width:22em;color:#2E1634}
+.cap{width:64px;height:162px;border-radius:99px;background:linear-gradient(#D9BFDD 50%,#86428F 50%);transform:rotate(32deg);margin:0 40px 12px 0}
+h2{font-size:28px;letter-spacing:-.02em;font-weight:600;color:#2E1634;margin:56px 0 16px}
+p{max-width:38em}
+.entrar{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:40px}
+.entrar a{display:block;text-decoration:none;border-radius:22px;padding:28px;min-height:168px}
+.entrar a b{display:block;font-size:30px;letter-spacing:-.02em;font-weight:600;line-height:1.1}
+.entrar a span{display:block;margin-top:10px;font-size:17px}
+.a1{background:#86428F;color:#fff}.a2{background:#F3EDF4;color:#2E1634}
+.entrar a:focus-visible,a:focus-visible{outline:3px solid #F3C11B;outline-offset:3px}
+table{border-collapse:collapse;width:100%;margin-top:8px}
+th,td{text-align:left;padding:14px 16px 14px 0;border-top:1px solid #ECE5EE;vertical-align:top}
+th{font-weight:600;white-space:nowrap;width:1%;color:#86428F;font-variant-numeric:tabular-nums}
+td b{color:#2E1634}
+.nota{background:#F9F6F9;border-radius:16px;padding:20px 24px;margin-top:24px;max-width:none}
+.pie{margin-top:64px;padding-top:20px;border-top:1px solid #D9CEDC;font-size:15px;color:#5E4E62;max-width:none}
+a{color:#86428F}
+@media(max-width:700px){.top{grid-template-columns:1fr}.cap{display:none}.entrar{grid-template-columns:1fr}th{white-space:normal}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <h1>Ronda</h1>
+      <p class="baj">Demostración para evaluación. La medicación del día, registrada entre todas.</p>
+    </div>
+    <div class="cap" aria-hidden="true"></div>
+  </div>
+
+  <div class="entrar">
+    <a class="a1" href="app/?demo=cuidadora"><b>Entrar como cuidadora</b><span>Ve las rondas del día y registra lo que pasó con cada toma.</span></a>
+    <a class="a2" href="app/?demo=coordinacion"><b>Entrar como coordinación</b><span>Además administra personas, medicación, usuarios, tiempos e historial.</span></a>
+  </div>
+
+  <p class="nota"><b>No hace falta usuario ni contraseña.</b> Todo lo que registres queda solo en este navegador: no lo ve nadie más, no cambia lo que ven otras personas y no llega a Gervital. Las personas y los remedios son ficticios.</p>
+
+  <h2>Situaciones para probar</h2>
+  <p>En <b>Perfil</b> está el reloj de la demostración. Cada hora muestra un estado distinto de la misma ronda.</p>
+  <table>
+    <tr><th>08:58</th><td><b>Próxima ronda.</b> Todavía no es la hora. La ronda de las 9 se ve, sin avisar.</td></tr>
+    <tr><th>09:00</th><td><b>Ronda actual.</b> Registrá una toma con «Se la di» y confirmá. Probá «Otra opción» y «No vino».</td></tr>
+    <tr><th>09:40</th><td><b>Ronda atrasada.</b> Lo que quedó sin registrar cambia de estado y suena la alarma dentro de la app.</td></tr>
+    <tr><th>12:55</th><td><b>Entre rondas.</b> La ronda de la mañana quedó atrás y se ve la que sigue.</td></tr>
+    <tr><th>16:00</th><td><b>Última ronda del día.</b> En Historial queda lo registrado, quién lo anotó y a qué hora.</td></tr>
+  </table>
+  <p style="margin-top:20px">Para corregir, tocá una toma ya registrada. Como coordinación podés agregar una persona o un remedio y verlo aparecer en la ronda.</p>
+
+  <h2>Volver al estado inicial</h2>
+  <p>En <b>Perfil</b>, «Empezar de nuevo» borra lo que registraste y vuelve a cargar los datos de ejemplo. También alcanza con abrir esta página en una ventana privada.</p>
+
+  <h2>Qué no muestra esta demostración</h2>
+  <p>Acá no hay servidor. El uso desde dos celulares a la vez, el ingreso con usuario y contraseña y la alarma con el celular bloqueado se ven en el video de funcionamiento y en la app de prueba para Android.</p>
+  <p style="margin-top:12px"><!--ENLACES-->Video de funcionamiento y app de prueba para Android: los enlaces se agregan al publicar.</p>
+
+  <p class="pie">Ronda registra lo que informa una cuidadora y recuerda lo que falta registrar. No comprueba que una persona haya recibido la medicación, no prescribe y no cambia indicaciones médicas. Prototipo en validación con Gervital, centro diurno. Proyecto Integrador · María Paz Cioli · Licenciatura en Diseño Multimedia · Universidad ORT Uruguay · 2027.</p>
+</main>
+</body>
+</html>

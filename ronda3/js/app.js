@@ -223,7 +223,8 @@ const A = {
     if (quedan) ui.loginMsg = `${quedan === 1 ? "Quedó 1 registro sin enviar" : `Quedaron ${quedan} registros sin enviar`} en este celular. ${quedan === 1 ? "Se envía" : "Se envían"} cuando alguien del equipo entre con internet.`;
   },
   /* Demostración */
-  demoSalir() { location.href = location.pathname; },
+  demoSalir() { location.href = EVAL ? "../" : location.pathname; },
+  demoRol() { location.href = location.pathname + "?demo=" + (DEMO_ROL === "cuidadora" ? "coordinacion" : "cuidadora"); },
   demoAbrir() { location.href = location.pathname + "?demo=1"; },
   async demoReiniciar() { await DB.clearAll(); for (const k of Object.keys(localStorage)) if (k.startsWith(LS)) localStorage.removeItem(k); location.reload(); },
 
@@ -813,7 +814,9 @@ async function prepararDemo() {
     await cargarEjemplo("u-lucia");
     for (const [id, usuario, admin] of [["u-lucia", "lucia", true], ["u-martin", "martin", false], ["u-sofia", "sofia", false]]) { const u = staffById(id); if (u) { const { pin, salt, ejemplo, cambiarPin, ...limpio } = u; saveStaff({ ...limpio, usuario, admin }); } }
     await loadAll();
+    /* La copia para evaluación abre a las 09:00, con una ronda actual a la vista, sea la hora que sea */
+    if (EVAL) { const real = new Date(); Clock.offsetMin = diaDemo() + 540 - (real.getHours() * 60 + real.getMinutes()); saveCfg({ demoOffset: Clock.offsetMin - diaDemo() }); }
   }
-  iniciarSesion(staffById("u-lucia") || S.staff[0], true);
+  iniciarSesion(staffById(DEMO_ROL === "cuidadora" ? "u-martin" : "u-lucia") || S.staff[0], true);
 }
 start();

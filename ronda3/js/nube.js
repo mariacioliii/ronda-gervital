@@ -309,7 +309,7 @@ function leerClave(texto) {
   return m ? m[1] : null;
 }
 function b64urlBytes(s) { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); }
-const LS = DEMO ? "r3demo-" : "r3-";
+const LS = EVAL ? "r3eval-" : DEMO ? "r3demo-" : "r3-";
 function lsGet(k) { try { return localStorage.getItem(LS + k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(LS + k, v); } catch (e) {} }
 function lsDel(k) { try { localStorage.removeItem(LS + k); } catch (e) {} }

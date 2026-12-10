@@ -121,7 +121,7 @@ function vSync() {
 function vDemoBar() {
   if (window.RONDA_PRUEBA && !DEMO) return `<div class="demo-bar" role="status"><span class="grow"><b>Entorno de prueba</b> · datos ficticios</span></div>`;
   if (!DEMO) return "";
-  return `<div class="demo-bar" role="status"><span class="grow"><b>Demostración</b> · datos de ejemplo${S.cfg.demoOffset ? ` · reloj en ${nowHM()}` : ""}</span><button data-act="demoSalir">Salir</button></div>`;
+  return `<div class="demo-bar" role="status"><span class="grow"><b>Demostración</b> · ${DEMO_ROL === "cuidadora" ? "cuidadora" : "coordinación"} · datos de ejemplo${S.cfg.demoOffset ? ` · reloj en ${nowHM()}` : ""}</span><button data-act="demoSalir">Salir</button></div>`;
 }
 /* Tomas con dos registros distintos (dos celulares sin verse): se avisa arriba de Hoy hasta que alguien las revise */
 function vConflictos() {
@@ -437,8 +437,21 @@ function vMas() {
       ${li("sheet", "edit", "Tamaño de letra", LETRAS.find((l) => l.v === letraActual()).t, 'data-s="letra"')}
       ${li("sheet", "key", "Cambiar mi contraseña", "", 'data-s="pin"')}
     </div></div>
+    ${DEMO ? vDemoCaja() : ""}
     <button class="btn line block" data-act="logout">${ic("logout", "s")} ${DEMO ? "Salir de la demostración" : "Cerrar sesión"}</button>
     <p class="faint xs" style="text-align:center;margin-top:20px">${esc(versionTxt())} · Gervital${window.RONDA_PRUEBA ? " · entorno de prueba" : ""}${!Nube.activa ? "" : Nube.estado === "sinred" ? " · sin conexión, se guarda y se envía después" : Nube.ultima ? ` · datos actualizados a las ${hmDe(Nube.ultima)}` : ""}</p>`;
+}
+
+/* Caja de la demostración: reloj, rol y volver a empezar. Se ve con los dos roles. */
+function vDemoCaja() {
+  return `<div class="grupo"><span class="eyebrow">Demostración</span><div class="card pad">
+      <div class="row top"><div class="grow"><b>Reloj de la demostración</b><div class="muted small">Para mostrar la app en otro horario. Solo cambia acá adentro: los datos y las alarmas reales no se tocan.</div></div></div>
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">${["08:58", "09:00", "09:40", "12:55", "16:00"].map((h) => `<button class="btn line xs" data-act="demoHora" data-h="${h}">${h}</button>`).join("")}${S.cfg.demoOffset ? `<button class="btn sol xs" data-act="demoHora" data-h="">Hora real</button>` : ""}</div>
+      <hr class="divider">
+      <div class="row top"><div class="grow"><b>Ver con el otro rol</b><div class="muted small">Ahora estás como ${DEMO_ROL === "cuidadora" ? "cuidadora" : "coordinación"}. Lo que registraste se conserva.</div></div><button class="btn line sm" data-act="demoRol">${DEMO_ROL === "cuidadora" ? "Coordinación" : "Cuidadora"}</button></div>
+      <hr class="divider">
+      <div class="row top"><div class="grow"><b>Empezar de nuevo</b><div class="muted small">Borra lo que registraste en la demostración y vuelve a cargar los datos de ejemplo.</div></div><button class="btn line sm" data-act="demoReiniciar">Reiniciar</button></div>
+    </div></div>`;
 }
 
 /* Usuarios del equipo */
@@ -478,12 +491,7 @@ function vAjustes() {
       <hr class="divider" style="margin:0">
       ${step("limite", "Sin registrar", "Desde cuándo una toma que no se registró queda así en el historial.", 15, 60, 300, durTxt)}
     </div><p class="faint xs" style="margin:8px 4px 0">Son tiempos de registro y de aviso de la app, no indicaciones médicas. Los define coordinación.</p></div>
-    ${DEMO ? `<div class="grupo"><span class="eyebrow">Demostración</span><div class="card pad">
-      <div class="row top"><div class="grow"><b>Reloj de la demostración</b><div class="muted small">Para mostrar la app en otro horario. Solo cambia acá adentro: los datos y las alarmas reales no se tocan.</div></div></div>
-      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">${["08:58", "09:00", "09:40", "12:55", "16:00"].map((h) => `<button class="btn line xs" data-act="demoHora" data-h="${h}">${h}</button>`).join("")}${S.cfg.demoOffset ? `<button class="btn sol xs" data-act="demoHora" data-h="">Hora real</button>` : ""}</div>
-      <hr class="divider">
-      <div class="row top"><div class="grow"><b>Empezar de nuevo</b><div class="muted small">Borra lo que registraste en la demostración y vuelve a cargar los datos de ejemplo.</div></div><button class="btn line sm" data-act="demoReiniciar">Reiniciar</button></div>
-    </div></div>` : `<div class="grupo"><span class="eyebrow">Presentación</span><div class="card pad">
+    ${DEMO ? "" : `<div class="grupo"><span class="eyebrow">Presentación</span><div class="card pad">
       <div class="row top"><div class="grow"><b>Demostración</b><div class="muted small">Abre Ronda con personas y medicación de ejemplo, en un espacio aparte. No cambia los datos de Gervital ni manda avisos al equipo.</div></div></div>
       <button class="btn line sm" style="margin-top:12px" data-act="demoAbrir">Abrir la demostración</button>
     </div></div>`}
