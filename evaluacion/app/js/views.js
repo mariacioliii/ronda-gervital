@@ -173,7 +173,7 @@ function vHero(rondas, min) {
   const nombres = [...new Set(r.items.filter((t) => estado(t) !== "ausente" && abiertaT(t)).map((t) => primerNombre(t.p.nombre)))];
   const quien = nombres.length > 1 ? nombres.slice(0, -1).join(", ") + " y " + nombres[nombres.length - 1] : nombres[0] || "";
   const hace = tarde && mins(r.hora) < min ? `hace ${durTxt(min - mins(r.hora))}` : x.e === "proxima" ? `en ${durTxt(mins(r.hora) - min)}` : "";
-  return `<button class="prox-card ${tarde ? "tarde" : ""}" data-act="irRonda" data-h="${r.hora}" aria-label="${RONDA_TXT[x.e]}, ${r.hora}${hace ? ", " + hace : ""}. ${esc(quien)}">
+  return `<button class="prox-card ${tarde ? "tarde" : x.e === "proxima" ? "proxima" : ""}" data-act="irRonda" data-h="${r.hora}" aria-label="${RONDA_TXT[x.e]}, ${r.hora}${hace ? ", " + hace : ""}. ${esc(quien)}">
     ${tarde ? "" : vCapsulas()}
     <span class="prox-k">${tarde ? ic("alert", "s") : ""}${RONDA_TXT[x.e]}</span>
     <span class="prox-fila"><b class="prox-t num">${r.hora}</b>${tarde && hace ? `<span class="prox-hace">${hace}</span>` : ""}</span>
@@ -439,7 +439,8 @@ function vMas() {
     </div></div>
     ${DEMO ? vDemoCaja() : ""}
     <button class="btn line block" data-act="logout">${ic("logout", "s")} ${DEMO ? "Salir de la demostración" : "Cerrar sesión"}</button>
-    <p class="faint xs" style="text-align:center;margin-top:20px">${esc(versionTxt())} · Gervital${window.RONDA_PRUEBA ? " · entorno de prueba" : ""}${!Nube.activa ? "" : Nube.estado === "sinred" ? " · sin conexión, se guarda y se envía después" : Nube.ultima ? ` · datos actualizados a las ${hmDe(Nube.ultima)}` : ""}</p>`;
+    <p class="xs" style="text-align:center;margin:20px 16px 0;color:var(--ink-2)">Ronda guarda lo que anota el equipo. No comprueba que la medicación se haya tomado.</p>
+    <p class="faint xs" style="text-align:center;margin-top:8px">${esc(versionTxt())} · Gervital${window.RONDA_PRUEBA ? " · entorno de prueba" : ""}${!Nube.activa ? "" : Nube.estado === "sinred" ? " · sin conexión, se guarda y se envía después" : Nube.ultima ? ` · datos actualizados a las ${hmDe(Nube.ultima)}` : ""}</p>`;
 }
 
 /* Caja de la demostración: reloj, rol y volver a empezar. Se ve con los dos roles. */

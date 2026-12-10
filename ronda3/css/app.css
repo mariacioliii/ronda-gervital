@@ -11,14 +11,14 @@
   --violeta-osc: #46182C;
   --violeta-hondo: #46182C;
   --lila: #F3E4EA;
-  --lila-2: #FAF4EE;
+  --lila-2: #FAF5F0;
   --sol: #F3C11B;
   --sol-suave: #FFF4CC;
 
   --bg: #FFFFFF;
   --surface: #FFFFFF;
   --surface-2: #F5EDE5;
-  --ink: #2A1219;
+  --ink: #3A1626;
   --ink-2: #5C4A4E;
   --ink-3: #6E5C5F;
   --line: #E9DED4;
@@ -30,7 +30,7 @@
   --warn-bg: #FDF0D6;
   --bad: #B5330A;
   --bad-bg: #FDEADF;
-  --mute-bg: #F1E8DF;
+  --mute-bg: #EFE3D8;
 
   --brand: var(--noche);
   --brand-ink: #FFFFFF;
@@ -1065,10 +1065,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--noche); box-shad
   --uva-suave: #F3E4EA;    /* fondo de lo elegido */
   --noche: #46182C;        /* solo ingreso y alarma */
 
-  --bg: #FAF4EE;           /* fondo de pantalla: lavanda muy claro, no crema */
+  --bg: #FAF5F0;           /* fondo de pantalla: lavanda muy claro, no crema */
   --surface: #FFFFFF;      /* tarjetas */
-  --surface-2: #F1E8DF;    /* botones secundarios, campos */
-  --ink: #2A1219;
+  --surface-2: #EFE3D8;    /* botones secundarios, campos */
+  --ink: #3A1626;
   --ink-2: #5C4A4E;
   --ink-3: #6E5C5F;        /* 4,6:1 sobre el fondo */
   --line: #E9DED4;
@@ -1078,7 +1078,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--noche); box-shad
   --warn: #7A5200; --warn-bg: #FCEFC9;
   --bad: #B5330A;  --bad-bg: #FDEADF;
   --rojo: var(--bad);
-  --mute-bg: #F1E8DF;
+  --mute-bg: #EFE3D8;
   --lila: var(--uva-suave);
   --violeta: var(--uva); --violeta-osc: var(--uva); --violeta-hondo: var(--noche);
   --brand: var(--uva); --brand-ink: #fff;
@@ -1214,8 +1214,8 @@ html.w980 .perfil-btn { display: none; }
 .pc-ok { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-bg); color: var(--ok); flex: none; }
 .pc-ok svg { stroke-width: 2.6; }
 
-.pc-meds { list-style: none; margin: 0; padding: 0; background: none; border-radius: 0; border-top: 1px solid #F1E8DF; }
-.pc-meds li + li { border-top: 1px solid #F1E8DF; }
+.pc-meds { list-style: none; margin: 0; padding: 0; background: none; border-radius: 0; border-top: 1px solid #EFE3D8; }
+.pc-meds li + li { border-top: 1px solid #EFE3D8; }
 .md { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left; padding: 12px 0; }
 .md-b { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .md-n { font-size: calc(17px * var(--ts)); line-height: 1.25; }
@@ -1549,3 +1549,25 @@ html.zoom-alto .hrow .hh small { display: inline; margin-left: 8px; }
 /* Entrada: recordatorio de que sin sesión el celular no avisa */
 .g-foot.g-sin { margin-top: 8px; color: var(--ink-2); font-weight: 500; }
 .sync-bar + .sync-bar { margin-top: -6px; }
+
+
+/* ===== Compilación 23 · jerarquía cromática =====
+   Colores del manual de Gervital: bordó #5B1E36, bordó noche #46182C, malva #A75C7B, rosa #F3E4EA, crema 2 #EFE3D8, texto #3A1626.
+   El fondo es la crema del manual al 50 % sobre blanco (#FAF5F0), para que las tarjetas blancas se despeguen.
+   Regla: el bordó lleno queda para UNA cosa por pantalla (la ronda actual o la acción principal).
+   Lo elegido va en rosa con borde. Los estados usan solo colores semánticos (verde, ámbar, bermellón). */
+.prox-card.proxima { background: #F3E4EA; color: var(--uva); box-shadow: none; }
+.prox-card.proxima .prox-k { color: var(--uva); }
+.prox-card.proxima .prox-n { color: var(--ink); }
+.prox-card.proxima .prox-anim .cap b:first-child { background: rgba(91, 30, 54, .16); }
+.prox-card.proxima .prox-anim .cap b:last-child { background: rgba(91, 30, 54, .09); }
+.prox-card.tarde { background: #FDEADF; color: var(--ink); box-shadow: inset 0 0 0 2.5px var(--bad); }
+.prox-card.tarde .prox-k { background: var(--bad); color: #fff; }
+.prox-card.tarde .prox-hace { color: var(--bad); }
+.prox-card.tarde .prox-n { color: var(--ink); }
+[aria-checked="true"] .sw { background: var(--uva); }
+.dpills button[aria-pressed="true"], .chip[aria-pressed="true"]:not(.on) { background: #EFD9E2; border-color: var(--uva); color: var(--uva); font-weight: 600; }
+.dpills button i { background: #fff; color: var(--uva); box-shadow: inset 0 0 0 1px var(--uva); }
+.tab .badge, html.w980 .side .nav .badge { background: var(--uva); color: #fff; }
+.ag.now .ag-tx::before { background: var(--uva); }
+.al-dot { background: #E3C5D1; }
