@@ -26,6 +26,8 @@ const Clock = {
   offsetMin: 0,
   now() { return new Date(Date.now() + this.offsetMin * 60000); },
 };
+/* Hora de cada registro: en la app real el desfase es 0 y es la hora real; en la demostración sigue al reloj de la demostración, para que «Registrada … a las» coincida con la ronda. */
+const ahoraMs = () => Clock.now().getTime();
 const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => isoDate(Clock.now());
 const nowMin = () => { const d = Clock.now(); return d.getHours() * 60 + d.getMinutes(); };

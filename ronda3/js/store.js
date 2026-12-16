@@ -85,9 +85,9 @@ function setReg(id, data, opts = {}) {
   if (!opts.noUndo) undoStack.push(["reg", id, prev && clone(prev)]);
   let r;
   if (prev && opts.edit) {
-    r = { ...prev, ...data, ediciones: [...(prev.ediciones || []), { por: S.user?.id, ts: Date.now(), antes: huella(prev) }] };
+    r = { ...prev, ...data, ediciones: [...(prev.ediciones || []), { por: S.user?.id, ts: ahoraMs(), antes: huella(prev) }] };
   } else {
-    r = { ...(prev || {}), ...data, id, por: data.por || S.user?.id, ts: Date.now() };
+    r = { ...(prev || {}), ...data, id, por: data.por || S.user?.id, ts: ahoraMs() };
   }
   S.reg.set(id, r); persist("registros", r);
   return r;
@@ -104,7 +104,7 @@ const MOTIVOS_QUITAR = ["Lo anoté en la persona equivocada", "Lo anoté en el r
 function anularReg(id, motivo = "") {
   const prev = S.reg.get(id); if (!prev) return null;
   undoStack = [];
-  const q = { por: S.user?.id, ts: Date.now(), motivo, antes: huella(prev) };
+  const q = { por: S.user?.id, ts: ahoraMs(), motivo, antes: huella(prev) };
   const r = { ...prev, estado: "anulada", posp: null, quitado: q, ediciones: [...(prev.ediciones || []), { por: q.por, ts: q.ts, accion: "anulada", motivo, antes: q.antes }] };
   S.reg.set(id, r); persist("registros", r);
   return r;
@@ -115,7 +115,7 @@ function resolverConflicto(id, i) {
   const prev = S.reg.get(id); if (!prev || !prev.conflicto?.length) return null;
   undoStack = [["reg", id, clone(prev)]];
   const { conflicto, ...base } = prev;
-  const ed = { por: S.user?.id, ts: Date.now(), accion: "conflicto", antes: huella(prev), descartado: i < 0 ? conflicto : [huella(prev), ...conflicto.filter((_, k) => k !== i)] };
+  const ed = { por: S.user?.id, ts: ahoraMs(), accion: "conflicto", antes: huella(prev), descartado: i < 0 ? conflicto : [huella(prev), ...conflicto.filter((_, k) => k !== i)] };
   let r = { ...base, ediciones: [...(prev.ediciones || []), ed] };
   if (i >= 0) {
     const c = conflicto[i];
@@ -131,8 +131,8 @@ const dobleDada = (r) => !!r && r.estado === "dada" && (r.conflicto || []).some(
 function revisarDoble(id, resultado, i, nota) {
   const prev = S.reg.get(id); if (!prev || !dobleDada(prev) || !esAdmin()) return null;
   const { conflicto, ...base } = prev;
-  const revision = { resultado, por: S.user?.id, ts: Date.now(), nota: (nota || "").trim() };
-  const ed = { por: S.user?.id, ts: Date.now(), accion: "revision", resultado, nota: revision.nota, antes: huella(prev), descartado: resultado === "dos" ? [] : i < 0 ? conflicto : [huella(prev), ...conflicto.filter((_, k) => k !== i)] };
+  const revision = { resultado, por: S.user?.id, ts: ahoraMs(), nota: (nota || "").trim() };
+  const ed = { por: S.user?.id, ts: ahoraMs(), accion: "revision", resultado, nota: revision.nota, antes: huella(prev), descartado: resultado === "dos" ? [] : i < 0 ? conflicto : [huella(prev), ...conflicto.filter((_, k) => k !== i)] };
   let r = { ...base, revision, ediciones: [...(prev.ediciones || []), ed] };
   if (resultado === "dos") r.doble = conflicto.filter((c) => !c.borrado && c.estado === "dada").map((c) => ({ por: c.por, estado: "dada", horaReal: c.horaReal || "", ts: c.tsCel || c.ts || null }));
   else if (i >= 0) { const c = conflicto[i]; r = { ...r, horaReal: c.horaReal ?? r.horaReal, nota: c.nota || "", por: c.por || r.por, ts: c.tsCel || c.ts || r.ts }; }
@@ -144,7 +144,7 @@ function setAusencia(fecha, pid, on, motivo = "") {
   const id = `${fecha}|${pid}`;
   const prev = S.aus.get(id) || null;
   undoStack = null;
-  if (on) { const a = { id, fecha, pid, motivo, por: S.user?.id, ts: Date.now() }; S.aus.set(id, a); persist("ausencias", a); }
+  if (on) { const a = { id, fecha, pid, motivo, por: S.user?.id, ts: ahoraMs() }; S.aus.set(id, a); persist("ausencias", a); }
   else { S.aus.delete(id); unpersist("ausencias", id, prev?._seq); }
 }
 /* «Deshacer» solo existe para «Recordarme en…», que no es un registro. Un registro cerrado («Dada» / «No dada») no se deshace:
