@@ -331,6 +331,28 @@ async function elServidor() {
     al.st === 200 && al.body.margen === 30 && al.body.rondas.length > antesAl && al.body.rondas.some((x) => x.hora === '07:15') && !al.body.rondas.some((x) => x.hora === '29:00'), al.msg || `margen ${al.body.margen} · ${al.body.rondas.length} rondas`);
   const noAdmin = subir(tB, [{ tienda: 'staff', id: 'u-nueva', data: { id: 'u-nueva', nombre: 'Nueva', admin: true } }]);
   ok('S6 · «admin» guardado como texto no da permisos de coordinación (y no rompe la sesión)', noAdmin.st === 200 && noAdmin.body.rechazados.length === 1 && noAdmin.body.rechazados[0].motivo === 'permiso');
+
+  // ---------- S7 · El centro nunca se queda sin coordinación ----------
+  const staffDe = (id) => JSON.parse(sql(`select data::text from public.docs where centro = '${centro}' and tienda = 'staff' and id = '${id}';`) || 'null');
+  const esAdmin = (id) => sql(`select coalesce(data->'admin' = 'true'::jsonb, false) from public.docs where centro = '${centro}' and tienda = 'staff' and id = '${id}';`) === 't';
+  const cuentaActiva = (u) => sql(`select activo from public.cuentas where usuario = '${u}';`) === 't';
+  const ana0 = staffDe(idAna);
+  const s1 = subir(tA, [{ tienda: 'staff', id: idAna, data: { ...ana0, admin: false } }]);
+  const s2 = subir(tA, [{ tienda: 'staff', id: idAna, data: { ...ana0, activo: false } }]);
+  const s3 = subir(tA, [{ tienda: 'staff', id: idAna, data: null, borrado: true }]);
+  ok('S7 · Coordinación no puede quitarse a sí misma la coordinación, el acceso ni el usuario (la app tampoco lo deja)',
+    [s1, s2, s3].every((x) => x.st === 200 && x.body.rechazados.length === 1 && x.body.rechazados[0].motivo === 'coordinacion') && esAdmin(idAna), [s1, s2, s3].map((x) => x.msg || JSON.stringify(x.body.rechazados)).join(' | '));
+  const c1 = rpc('ronda_cuenta_guardar2', { p_token: tA, p_staff: idAna, p_usuario: 'ana', p_pass: null, p_activo: false });
+  ok('S7 · Tampoco puede apagar su propia cuenta', c1.st >= 400 && /ultima coordinacion/.test(c1.msg || '') && cuentaActiva('ana'), c1.msg || c1.st);
+  const bea0 = staffDe(idBea);
+  const s4 = subir(tA, [{ tienda: 'staff', id: idBea, data: { ...bea0, admin: true } }]);
+  const s5 = subir(tB, [{ tienda: 'staff', id: idAna, data: { ...ana0, admin: false } }]);
+  ok('S7 · Con dos personas de coordinación, una le puede quitar la coordinación a la otra', s4.body.aceptados.length === 1 && s5.body.aceptados.length === 1 && esAdmin(idBea) && !esAdmin(idAna), JSON.stringify([s4.body.rechazados, s5.body.rechazados]));
+  const s6 = subir(tB, [{ tienda: 'staff', id: idBea, data: { ...staffDe(idBea), admin: false } }]);
+  const c2 = rpc('ronda_cuenta_guardar2', { p_token: tB, p_staff: idBea, p_usuario: 'bea', p_pass: null, p_activo: false });
+  ok('S7 · La última persona de coordinación no puede dejar de serlo ni apagar su cuenta: el centro no se queda sin nadie que administre', s6.body.rechazados.length === 1 && s6.body.rechazados[0].motivo === 'coordinacion' && /ultima coordinacion/.test(c2.msg || '') && esAdmin(idBea) && cuentaActiva('bea'), (c2.msg || c2.st) + ' ' + JSON.stringify(s6.body.rechazados));
+  const s7 = subir(tA, [{ tienda: 'staff', id: idAna, data: { ...ana0, admin: true } }]);
+  ok('S7 · Quien dejó de ser coordinación no puede volver a darse el permiso', s7.body.rechazados.length === 1 && s7.body.rechazados[0].motivo === 'permiso' && !esAdmin(idAna));
 }
 
 (async () => {

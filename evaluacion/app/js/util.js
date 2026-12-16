@@ -27,6 +27,8 @@ const Clock = {
   now() { return new Date(Date.now() + this.offsetMin * 60000); },
 };
 /* Hora de cada registro: en la app real el desfase es 0 y es la hora real; en la demostración sigue al reloj de la demostración, para que «Registrada … a las» coincida con la ronda. */
+/* Lo dice el servidor si un cambio dejaría al centro sin coordinación */
+const COORD_MIN = "Tiene que quedar al menos una persona de coordinación con acceso. No se guardó.";
 const ahoraMs = () => Clock.now().getTime();
 const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => isoDate(Clock.now());

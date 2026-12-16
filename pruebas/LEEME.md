@@ -14,8 +14,8 @@ Ninguna prueba se conecta a la base real de Gervital ni a la de prueba en la nub
 | Qué | Comando | Cuántas |
 |---|---|---|
 | Funcionamiento: registro, conflictos, sin conexión, sesión, roles, demo | `sh correr-todo.sh` | 143 |
-| Revisión final (app y servidor del 16/12) | `node prueba5.js` | 54 |
-| La misma revisión contra el servidor anterior (tiene que fallar) | `SIN_REVISION=1 node prueba5.js servidor` | 21 de 28 fallan |
+| Revisión final (app y servidor del 16/12) | `node prueba5.js` | 59 |
+| La misma revisión contra el servidor anterior (tiene que fallar) | `SIN_REVISION=1 node prueba5.js servidor` | 25 de 33 fallan |
 | Las 47 pantallas: captura, zonas tocables, contraste de texto, desborde | `node walk.js salida/w390 390 844` | 47 |
 | Lo mismo con letra del sistema al 200 % | `node walk.js salida/z200 360 740 '' '' 200` | 47 |
 | Lo mismo con la letra más grande de la app | `node walk.js salida/mayor320 320 568 mayor` | 47 |

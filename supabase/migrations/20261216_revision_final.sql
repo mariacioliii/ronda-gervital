@@ -1,5 +1,5 @@
 -- Ronda 4.2 · revisión final del servidor (16/12/2026)
--- Se aplica DESPUÉS de 20261208_registros_seguros.sql. Solo reemplaza funciones y agrega tres auxiliares:
+-- Se aplica DESPUÉS de 20261208_registros_seguros.sql. Solo reemplaza funciones y agrega auxiliares:
 -- no crea ni cambia tablas y no toca ningún dato guardado. Para volver atrás: supabase/pruebas/volver-de-20261216.sql.
 --
 -- Qué corrige (cada punto tiene su comprobación en el registro de pruebas):
@@ -13,6 +13,8 @@
 --      Tampoco se borra un recordatorio puesto sobre una toma con historia, y el aviso de «registro quitado» sigue hasta que la toma vuelva a quedar registrada.
 --   6. El rastro de correcciones de un registro solo crece: el servidor conserva lo que ya tenía aunque el celular mande menos.
 --   7. Las alarmas no se rompen por un horario o un tiempo mal guardado.
+--   8. Siempre queda al menos una persona de coordinación con acceso, y nadie se quita a sí misma la coordinación o el acceso.
+--      La app ya lo impedía; ahora lo exige también el servidor (usuarios del equipo y cuentas).
 
 -- ---------- Auxiliares ----------
 
@@ -167,6 +169,17 @@ begin
   return jsonb_build_object('centro', r.centro, 'staff', r.staff, 'token', t);
 end $$;
 
+-- ¿Queda otra persona de coordinación con acceso, sin contar a p_sin? (usuario del equipo activo, marcado como coordinación y con cuenta activa)
+create or replace function public.ronda_otra_coordinacion(p_centro uuid, p_sin text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.docs dd
+    join public.cuentas cu on cu.centro = dd.centro and cu.staff = dd.id and cu.activo
+    where dd.centro = p_centro and dd.tienda = 'staff' and dd.id <> p_sin and not dd.borrado
+      and dd.data->'admin' = 'true'::jsonb and coalesce(dd.data->>'activo', 'true') <> 'false');
+$$;
+
 -- ---------- Guardar cambios ----------
 -- Devuelve { seq, aceptados: [{tienda,id,seq}], conflictos: [{tienda,id,data,seq}], rechazados: [{tienda,id,motivo,detalle}] }
 create or replace function public.ronda_subir2(p_token text, p_docs jsonb)
@@ -209,6 +222,17 @@ begin
     if not es_admin and (t = 'staff' or (t = 'kv' and i = 'cfg') or (t in ('personas', 'meds') and not edicion_todas)) then
       insert into public.eventos (centro, tienda, id, staff, resultado, base, data) values (c, t, i, s, 'sin permiso', base, dat);
       rech := rech || jsonb_build_object('tienda', t, 'id', i, 'motivo', 'permiso');
+      continue;
+    end if;
+
+    -- Coordinación no se queda sin nadie: nadie se quita a sí misma la coordinación o el acceso (como en la app),
+    -- y a otra persona de coordinación solo se le quitan si queda alguien más con coordinación y acceso.
+    if t = 'staff' and (bor or dat->'admin' is distinct from 'true'::jsonb or coalesce(dat->>'activo', 'true') = 'false')
+       and (i = s or (exists (select 1 from public.docs dd where dd.centro = c and dd.tienda = 'staff' and dd.id = i and not dd.borrado
+                                and dd.data->'admin' = 'true'::jsonb and coalesce(dd.data->>'activo', 'true') <> 'false')
+                      and not public.ronda_otra_coordinacion(c, i))) then
+      insert into public.eventos (centro, tienda, id, staff, resultado, base, data) values (c, t, i, s, 'sin permiso', base, dat);
+      rech := rech || jsonb_build_object('tienda', t, 'id', i, 'motivo', 'coordinacion');
       continue;
     end if;
 
@@ -391,9 +415,47 @@ begin
     (select coalesce(max(d.seq), 0) from public.docs d where d.centro = c), 'rondas', res);
 end $$;
 
+-- ---------- Cuentas ----------
+-- Igual que en 20261208, y además: nadie se quita el acceso a sí misma, y a otra persona de coordinación
+-- solo se le quita si queda alguien más con coordinación y acceso.
+create or replace function public.ronda_cuenta_guardar2(p_token text, p_staff text, p_usuario text, p_pass text default null, p_activo boolean default true)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+declare ses record; c uuid; u text := lower(trim(coalesce(p_usuario, ''))); clave text;
+begin
+  select * into ses from public.ronda_sesion(p_token);
+  if ses.centro is null then raise exception 'sesion vencida'; end if;
+  c := ses.centro;
+  if not ses.admin then raise exception 'sin permiso'; end if;
+  perform public.ronda_sesion_tocar(p_token);
+  if not coalesce(p_activo, true) and (p_staff = ses.staff
+     or (exists (select 1 from public.docs dd where dd.centro = c and dd.tienda = 'staff' and dd.id = p_staff and not dd.borrado and dd.data->'admin' = 'true'::jsonb)
+         and not public.ronda_otra_coordinacion(c, p_staff))) then
+    raise exception 'ultima coordinacion';
+  end if;
+  if length(u) < 3 then raise exception 'usuario corto'; end if;
+  if exists (select 1 from public.cuentas where usuario = u and not (centro = c and staff = p_staff)) then raise exception 'usuario ocupado'; end if;
+  if p_pass is not null then perform public.ronda_pass_revisar(p_pass, u); end if;
+  if exists (select 1 from public.cuentas where centro = c and staff = p_staff) then
+    update public.cuentas set usuario = u, activo = coalesce(p_activo, true),
+      hash = case when p_pass is null then hash else extensions.crypt(p_pass, extensions.gen_salt('bf', 10)) end
+    where centro = c and staff = p_staff;
+    -- si le cambian la contraseña o le sacan el acceso, sus sesiones abiertas se cierran
+    if p_pass is not null or not coalesce(p_activo, true) then delete from public.sesiones where centro = c and staff = p_staff and staff <> ses.staff; end if;
+  else
+    if p_pass is null then raise exception 'falta contraseña'; end if;
+    select clave_centro into clave from public.cuentas where centro = c limit 1;
+    insert into public.cuentas (usuario, centro, staff, hash, clave_centro, activo)
+    values (u, c, p_staff, extensions.crypt(p_pass, extensions.gen_salt('bf', 10)), clave, coalesce(p_activo, true));
+  end if;
+  return true;
+end $$;
+
 -- Las auxiliares no se llaman desde afuera
 revoke all on function public.ronda_fecha(text) from public, anon, authenticated;
 revoke all on function public.ronda_minutos(jsonb, int, int) from public, anon, authenticated;
 revoke all on function public.ronda_doc_revisar(text, text, jsonb, boolean) from public, anon, authenticated;
 revoke all on function public.ronda_rastro(jsonb, jsonb) from public, anon, authenticated;
 revoke all on function public.ronda_sesion_tocar(text) from public, anon, authenticated;
+revoke all on function public.ronda_otra_coordinacion(uuid, text) from public, anon, authenticated;
+grant execute on function public.ronda_cuenta_guardar2(text, text, text, text, boolean) to anon;

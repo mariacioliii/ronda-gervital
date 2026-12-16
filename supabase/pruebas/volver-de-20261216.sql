@@ -2,8 +2,8 @@
 -- Deja las funciones como las dejó 20261208_registros_seguros.sql. No toca tablas ni datos:
 -- los registros hechos con la revisión quedan en public.docs y la app los sigue leyendo.
 -- Las definiciones están copiadas sin cambios de 20261208_registros_seguros.sql.
--- Comprobado en la base local de prueba (16/12/2026): después de correrlo, las cinco funciones quedan idénticas
--- (pg_get_functiondef) a las de una base con solo 20261208, y las cinco auxiliares nuevas desaparecen.
+-- Comprobado en la base local de prueba (16/12/2026): después de correrlo, las seis funciones quedan idénticas
+-- (pg_get_functiondef) a las de una base con solo 20261208, y las seis auxiliares nuevas desaparecen.
 -- La revisión se puede volver a aplicar encima sin problema.
 begin;
 
@@ -217,11 +217,39 @@ begin
     (select coalesce(max(d.seq), 0) from public.docs d where d.centro = c), 'rondas', res);
 end $$;
 
-drop function if exists public.ronda_fecha(text), public.ronda_minutos(jsonb, int, int),
+create or replace function public.ronda_cuenta_guardar2(p_token text, p_staff text, p_usuario text, p_pass text default null, p_activo boolean default true)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+declare ses record; c uuid; u text := lower(trim(coalesce(p_usuario, ''))); clave text;
+begin
+  select * into ses from public.ronda_sesion(p_token);
+  if ses.centro is null then raise exception 'sesion vencida'; end if;
+  c := ses.centro;
+  if not ses.admin then raise exception 'sin permiso'; end if;
+  if length(u) < 3 then raise exception 'usuario corto'; end if;
+  if exists (select 1 from public.cuentas where usuario = u and not (centro = c and staff = p_staff)) then raise exception 'usuario ocupado'; end if;
+  if p_pass is not null then perform public.ronda_pass_revisar(p_pass, u); end if;
+  if exists (select 1 from public.cuentas where centro = c and staff = p_staff) then
+    update public.cuentas set usuario = u, activo = coalesce(p_activo, true),
+      hash = case when p_pass is null then hash else extensions.crypt(p_pass, extensions.gen_salt('bf', 10)) end
+    where centro = c and staff = p_staff;
+    -- si le cambian la contraseña o le sacan el acceso, sus sesiones abiertas se cierran
+    if p_pass is not null or not coalesce(p_activo, true) then delete from public.sesiones where centro = c and staff = p_staff and staff <> ses.staff; end if;
+  else
+    if p_pass is null then raise exception 'falta contraseña'; end if;
+    select clave_centro into clave from public.cuentas where centro = c limit 1;
+    insert into public.cuentas (usuario, centro, staff, hash, clave_centro, activo)
+    values (u, c, p_staff, extensions.crypt(p_pass, extensions.gen_salt('bf', 10)), clave, coalesce(p_activo, true));
+  end if;
+  return true;
+end $$;
+
+drop function if exists public.ronda_fecha(text), public.ronda_minutos(jsonb, int, int), public.ronda_otra_coordinacion(uuid, text),
   public.ronda_doc_revisar(text, text, jsonb, boolean), public.ronda_rastro(jsonb, jsonb), public.ronda_sesion_tocar(text);
 revoke all on function public.ronda_sesion(text) from public, anon, authenticated;
 grant execute on function public.ronda_entrar2(text, text) to anon;
 grant execute on function public.ronda_subir2(text, jsonb) to anon;
 grant execute on function public.ronda_bajar2(text, bigint) to anon;
 grant execute on function public.ronda_alarmas(text, int) to anon;
+grant execute on function public.ronda_cuenta_guardar2(text, text, text, text, boolean) to anon;
 commit;

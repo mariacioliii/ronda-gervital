@@ -505,7 +505,7 @@ const A = {
     delete out.pin; delete out.salt; delete out.cambiarPin; delete out.ejemplo; delete out.pass; delete out._nuevo;
     ui.ocupado = true; ui.uErr = null; render();
     try { await Nube.cuentaGuardar(out.id, usuario, u.pass || null, out.activo); }
-    catch (e) { ui.ocupado = false; if (e.message === "sesion") { cerrarPorSesion(); return; } ui.uErr = e.message === "ocupado" ? "Ese usuario ya existe. Elegí otro." : e.message === "permiso" ? "Solo coordinación puede crear o cambiar usuarios." : e.message === "corta" ? `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.` : e.message === "comun" ? PASS_COMUN : e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : "No se pudo guardar. Probá de nuevo."; return; }
+    catch (e) { ui.ocupado = false; if (e.message === "sesion") { cerrarPorSesion(); return; } ui.uErr = e.message === "ocupado" ? "Ese usuario ya existe. Elegí otro." : e.message === "permiso" ? "Solo coordinación puede crear o cambiar usuarios." : e.message === "coordinacion" ? COORD_MIN : e.message === "corta" ? `La contraseña tiene que tener al menos ${PASS_MIN} caracteres.` : e.message === "comun" ? PASS_COMUN : e.message === "red" ? "No hay internet. Conectate y probá de nuevo." : "No se pudo guardar. Probá de nuevo."; return; }
     ui.ocupado = false;
     saveStaff(out);
     if (out.id === S.user.id) S.user = out;

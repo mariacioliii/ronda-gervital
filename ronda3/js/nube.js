@@ -121,7 +121,7 @@ const Nube = {
         const invalidos = res.rechazados.filter((x) => x.motivo === "datos");
         const sinPermiso = res.rechazados.length > invalidos.length || res.conflictos.some((x) => x.motivo === "permiso");
         if (sinPermiso || invalidos.length) lsSet("ronda-seq", "0");
-        if (sinPermiso) this.avisoPermiso = true;
+        if (sinPermiso) this.avisoPermiso = res.rechazados.some((x) => x.motivo === "coordinacion") ? "coordinacion" : true;
         if (invalidos.length) { this.avisoDatos = invalidos.some((x) => x.detalle === "fecha futura") ? "fecha" : "otro"; cambios++; }
         this.guardarCola(ahora);
         for (const x of invalidos) { if (gen !== this._gen) return; await DB.del(x.tienda, x.id).catch(() => {}); }
@@ -158,7 +158,7 @@ const Nube = {
         if (uid && !S.user) ui = UI0();
         if (listo && !ui.sheet && !isTyping()) render();
       }
-      if (this.avisoPermiso && listo && S.user) { this.avisoPermiso = false; toast("Ese cambio lo hace coordinación. No se guardó.", false, "info"); }
+      if (this.avisoPermiso && listo && S.user) { const m = this.avisoPermiso === "coordinacion" ? COORD_MIN : "Ese cambio lo hace coordinación. No se guardó."; this.avisoPermiso = false; toast(m, false, "info"); }
       if (this.avisoAusencia && listo && S.user) { this.avisoAusencia = false; toast("Otra persona cambió mientras tanto quién vino hoy. Revisá la lista.", false, "info"); }
       if (this.avisoConflicto && listo && S.user) { const n = this.avisoConflicto; this.avisoConflicto = 0; toast(enConflicto().some(dobleDada) ? (esAdmin() ? "Posible doble toma: otra persona ya la había registrado como dada. Falta tu revisión." : "Posible doble toma: otra persona ya la había registrado como dada. Avisá a coordinación.") : n === 1 ? "Otra persona ya había registrado una toma. Quedó marcada para revisar." : `Otra persona ya había registrado ${n} tomas. Quedaron marcadas para revisar.`, false, "info"); }
       if (this.avisoDatos && listo && S.user) {
@@ -253,7 +253,7 @@ const Nube = {
         catch (e) { if (e.status !== 404) throw e; this.v1 = true; }
       }
       await this.rpc("ronda_cuenta_guardar", { p_clave: this.clave, ...args });
-    } catch (e) { const m = String(e.message); throw new Error(m.includes("ocupado") ? "ocupado" : m.includes("corta") ? "corta" : m.includes("comun") ? "comun" : m.includes("permiso") ? "permiso" : m.includes("sesion") ? "sesion" : e.status ? "error" : "red"); }
+    } catch (e) { const m = String(e.message); throw new Error(m.includes("ocupado") ? "ocupado" : m.includes("corta") ? "corta" : m.includes("comun") ? "comun" : m.includes("ultima coordinacion") ? "coordinacion" : m.includes("permiso") ? "permiso" : m.includes("sesion") ? "sesion" : e.status ? "error" : "red"); }
   },
   async cambiarPass(usuario, actual, nueva) {
     let ok;
