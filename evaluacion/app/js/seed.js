@@ -12,27 +12,28 @@ async function cargarEjemplo(adminId) {
   for (const e of equipo) saveStaff({ id: e.id, nombre: e.nombre, rol: e.rol, admin: e.admin, activo: e.activo !== false, creado: Date.now() });
 
   const P = [
-    ["p-elena", "Elena Rodríguez", [1, 3, 5], "Prefiere que le cuenten para qué es cada pastilla. Toma con jugo.", "Penicilina", "Laura (hija)", "099 123 456",
+    ["p-elena", "Elena Rodríguez", [1, 3, 5], "Prefiere que le cuenten para qué es cada pastilla. Toma con jugo.",
       [["Losartán", "50 mg", "Con el desayuno", ["09:00"]], ["Metformina", "850 mg", "Con comida", ["09:00", "13:00"]]]],
-    ["p-julio", "Julio Martínez", [1, 2, 3, 4, 5], "Usa audífono del lado derecho. Hablarle de frente.", "", "Andrea (sobrina)", "098 456 112",
+    ["p-julio", "Julio Martínez", [1, 2, 3, 4, 5], "Usa audífono del lado derecho. Hablarle de frente.",
       [["Levotiroxina", "75 mcg", "Media hora antes de comer", ["09:00"]], ["Donepecilo", "10 mg", "", ["13:00"]]]],
-    ["p-marta", "Marta Silva", [1, 3, 5], "Le cuesta tragar comprimidos grandes: se pueden partir.", "", "Jorge (hijo)", "094 778 003",
+    ["p-marta", "Marta Silva", [1, 3, 5], "Le cuesta tragar comprimidos grandes: se pueden partir.",
       [["Atorvastatina", "20 mg", "", ["13:00"]], ["Calcio + vitamina D", "600 mg", "Con el almuerzo", ["13:00"]]]],
-    ["p-raul", "Raúl Fernández", [1, 2, 4], "Controlar presión los lunes.", "Ibuprofeno", "Mónica (esposa)", "099 650 221",
+    ["p-raul", "Raúl Fernández", [1, 2, 4], "Controlar presión los lunes.",
       [["Enalapril", "10 mg", "", ["09:00", "16:00"]], ["Aspirina", "100 mg", "Con el almuerzo", ["13:00"]]]],
-    ["p-nelly", "Nelly Pereira", [2, 4], "Viene martes y jueves.", "", "Gustavo (hijo)", "091 334 908",
+    ["p-nelly", "Nelly Pereira", [2, 4], "Viene martes y jueves.",
       [["Omeprazol", "20 mg", "Antes del desayuno", ["09:00"]], ["Quetiapina", "25 mg", "", ["16:00"]]]],
-    ["p-hector", "Héctor González", [1, 2, 3, 4, 5], "Le gusta tomar la medicación en el patio.", "", "Silvia (hija)", "099 870 554",
+    ["p-hector", "Héctor González", [1, 2, 3, 4, 5], "Le gusta tomar la medicación en el patio.",
       [["Furosemida", "40 mg", "Por la mañana", ["09:00"]], ["Memantina", "10 mg", "", ["09:00", "16:00"]]]],
-    ["p-blanca", "Blanca Sosa", [1, 3, 5], "Dolor de rodilla: avisar si refiere más dolor.", "", "Pablo (hijo)", "092 101 776",
+    ["p-blanca", "Blanca Sosa", [1, 3, 5], "Dolor de rodilla: avisar si refiere más dolor.",
       [["Sertralina", "50 mg", "Con el desayuno", ["09:00"]], ["Paracetamol", "1 g", "", ["15:00"]]]],
-    ["p-carlos", "Carlos Ramos", [1, 2, 3, 4, 5], "", "", "Ana (esposa)", "098 222 310",
+    ["p-carlos", "Carlos Ramos", [1, 2, 3, 4, 5], "",
       [["Amlodipina", "5 mg", "", ["09:00"]], ["Metformina", "500 mg", "Con el almuerzo", ["13:00"]]]],
-    ["p-rosa", "Rosa Díaz", [2, 4], "Dejó de venir en setiembre.", "", "Mario (hijo)", "099 404 404",
+    ["p-rosa", "Rosa Díaz", [2, 4], "Dejó de venir en setiembre.",
       [["Enalapril", "5 mg", "", ["09:00"]]], false],
   ];
-  for (const [id, nombre, dias, notas, alergias, contacto, tel, meds, activo] of P) {
-    savePersona({ id, nombre, dias, notas, alergias, contacto, tel, activo: activo !== false, creado: Date.now() });
+  // Sin alergias ni contactos ni teléfonos: el equipo pidió sacarlos (prueba del 19/11) y la app no los usa.
+  for (const [id, nombre, dias, notas, meds, activo] of P) {
+    savePersona({ id, nombre, dias, notas, activo: activo !== false, creado: Date.now() });
     meds.forEach(([n, dosis, indic, horas], i) => saveMed({ id: `${id}-m${i}`, pid: id, nombre: n, dosis, indicacion: indic, horas, activo: true, creado: Date.now() }));
   }
 
