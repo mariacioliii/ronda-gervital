@@ -10,7 +10,6 @@ const CFG0 = {
   limite: 120,       // minutos: después de esto queda "sin registrar"
   sonido: true,
   vibrar: true,
-  responsableHabitual: null,
   demoOffset: 0,
   inicio: null,      // fecha desde la que se cuentan tomas sin registrar
 };
@@ -95,8 +94,9 @@ function setReg(id, data, opts = {}) {
 }
 /* Un registro cerrado (la tomó / no la tomó) no se pisa ni se borra: se corrige o se anula, y queda la huella */
 const esFinal = (r) => !!r && (r.estado === "dada" || r.estado === "nodada");
-/* Un registro quitado deja la toma sin registro. No dice qué pasó con la medicación: por eso nunca se muestra como «no la tomó». */
-const fueQuitado = (r) => !!r && r.estado === "anulada" && !!r.quitado;
+/* Un registro quitado deja la toma sin registro. No dice qué pasó con la medicación: por eso nunca se muestra como «no la tomó».
+   El aviso sigue a la vista hasta que la toma vuelva a quedar registrada, también si mientras tanto alguien pone un recordatorio. */
+const fueQuitado = (r) => !!r && !!r.quitado && !esFinal(r);
 const huella = (r) => ({ estado: r.estado, horaReal: r.horaReal, motivo: r.motivo, nota: r.nota, por: r.por });
 /* Quién puede quitar un registro cerrado: quien lo anotó, el mismo día, o coordinación (el servidor exige lo mismo) */
 const puedeQuitar = (t) => esFinal(t.r) && (esAdmin() || (t.r.por === S.user?.id && t.fecha === today()));
@@ -143,19 +143,39 @@ function revisarDoble(id, resultado, i, nota) {
 function setAusencia(fecha, pid, on, motivo = "") {
   const id = `${fecha}|${pid}`;
   const prev = S.aus.get(id) || null;
-  undoStack = [["aus", id, prev && clone(prev)]];
+  undoStack = null;
   if (on) { const a = { id, fecha, pid, motivo, por: S.user?.id, ts: Date.now() }; S.aus.set(id, a); persist("ausencias", a); }
   else { S.aus.delete(id); unpersist("ausencias", id, prev?._seq); }
 }
+/* «Deshacer» solo existe para «Recordarme en…», que no es un registro. Un registro cerrado («Dada» / «No dada») no se deshace:
+   se corrige o se quita con motivo, y queda el rastro. Si mientras el aviso estaba en pantalla la toma quedó registrada
+   (acá o desde otro celular), deshacer no la toca. */
 function undo() {
   if (!undoStack) return false;
+  let hecho = false;
   for (const [kind, id, prev] of undoStack.reverse()) {
-    const map = kind === "reg" ? S.reg : S.aus, store = kind === "reg" ? "registros" : "ausencias";
-    const cur = map.get(id);
-    if (prev) { if (cur && cur._seq != null) prev._seq = cur._seq; map.set(id, prev); persist(store, prev); } else { map.delete(id); unpersist(store, id, cur?._seq); }
+    if (kind !== "reg") continue;
+    const cur = S.reg.get(id);
+    if (!cur || cur.estado !== "pospuesta" || esFinal(prev)) continue;
+    if (prev) { if (cur._seq != null) prev._seq = cur._seq; S.reg.set(id, prev); persist("registros", prev); } else { S.reg.delete(id); unpersist("registros", id, cur._seq); }
+    hecho = true;
   }
   undoStack = null;
-  return true;
+  return hecho;
+}
+/* Quitar un recordatorio en cualquier momento (desde «Otra opción»). La toma sigue sin registrar.
+   Si antes tuvo un registro que se quitó, ese rastro se conserva: vuelve a figurar como registro quitado. */
+function quitarRecordatorio(ids) {
+  let n = 0;
+  for (const id of ids) {
+    const r = S.reg.get(id);
+    if (!r || r.estado !== "pospuesta") continue;
+    if (r.quitado || (r.ediciones || []).length) { const v = { ...r, estado: "anulada", posp: null }; S.reg.set(id, v); persist("registros", v); }
+    else { S.reg.delete(id); unpersist("registros", id, r._seq); }
+    n++;
+  }
+  undoStack = null;
+  return n;
 }
 
 /* ---------- Consultas ---------- */
@@ -247,16 +267,6 @@ function rondasDe(iso) {
     };
   });
 }
-/* Responsable del día */
-function responsableHoy() {
-  const v = kvGet("resp-" + today());
-  if (v === "compartida") return { tipo: "compartida" };
-  const id = v || S.cfg.responsableHabitual;
-  const u = id && staffById(id);
-  if (u && u.activo !== false) return { tipo: "persona", u, habitual: !v || v === S.cfg.responsableHabitual };
-  return { tipo: "ninguno" };
-}
-
 /* Historial: registros + tomas que quedaron sin registrar */
 function historial(desde, hasta) {
   const out = [];

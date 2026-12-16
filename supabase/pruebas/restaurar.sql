@@ -1,3 +1,5 @@
+-- Para deshacer solo la revisión del 16/12/2026 (20261216_revision_final.sql) alcanza con volver-de-20261216.sql.
+-- Este archivo es para volver a antes del 8/12: primero volver-de-20261216.sql (si se aplicó) y después lo de abajo.
 -- RESTAURACIÓN: deja la base como estaba antes de las migraciones del 8/12 (20261208 y 20261209).
 -- Requiere haber ejecutado antes respaldo-antes-de-migrar.sql.
 --

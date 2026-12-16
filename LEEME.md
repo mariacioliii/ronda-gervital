@@ -1,81 +1,72 @@
-# Ronda · registro de medicación de Gervital
+# Ronda · registro de rondas de medicación (Gervital)
 
-Ronda es la app con la que el equipo de Gervital da y registra la medicación del centro de día.
-Cuando llega cada ronda, suena una alarma. Cada persona del equipo entra con su PIN, marca "Se la di" en cada medicamento, y queda guardado quién lo dio y a qué hora.
+Ronda avisa cuándo llega cada ronda de medicación del centro de día y registra lo que el equipo informa en cada toma:
+si se dio, si no se dio y por qué, o si la persona no vino. Queda escrito quién lo anotó, a qué hora y cada corrección.
 
-## Qué hace
+Ronda **registra lo que declara el equipo**. No comprueba que una persona haya recibido la medicación, no prescribe,
+no calcula dosis y no cambia indicaciones médicas. **No está en uso en Gervital**: la validación con el equipo
+(coordinación técnica y cuidadoras) está pendiente.
 
-- **Hoy:** la ronda que toca ahora, con las personas y su medicación. Muestra las tomas que quedaron de rondas anteriores, quién es la responsable del día y quién no vino.
-- **Alarmas por ronda:** las rondas salen solas de los horarios que se cargan en cada persona. Una alarma suena al llegar la ronda y otra más insistente si quedan tomas atrasadas.
-- **Semana:** quién toma medicación cada día y a qué hora.
-- **Personas:** una ficha breve de cada persona (alergias, qué tener en cuenta, contacto de referencia y medicación). Se pueden editar, agregar y dar de baja.
-- **Historial:** cada toma con su estado, quién la dio, la hora real y las correcciones. Se puede filtrar y descargar en CSV, que se abre en Excel.
-- **Equipo:** quién puede ingresar, la responsable habitual y quién administra la app.
-- **Datos:** se pueden importar desde la planilla actual (CSV), hacer copias de seguridad y restaurarlas.
+Proyecto Integrador, Licenciatura en Diseño Multimedia, Universidad ORT Uruguay (María Paz Cioli, 2026-2027).
 
-## Dónde se guardan los datos
+## Qué hay en este repositorio
 
-Todo queda guardado **en el dispositivo** donde se usa la app (en el almacenamiento del navegador) y no se borra al cerrarla. La app funciona sin internet.
+| Carpeta | Qué es | Estado |
+|---|---|---|
+| `ronda3/` | **Ronda 4.2**, la app actual (web instalable, sin dependencias). Versión y compilación en `ronda3/js/version.js`. | Versión candidata |
+| `evaluacion/` | Demostración para docentes: la misma app con datos ficticios, sin servidor. Se arma con `herramientas/armar-evaluacion.py`. | Demo académica |
+| `android-app/` | App de Android (Capacitor) que envuelve `ronda3/` y agrega una alarma nativa que suena con el celular bloqueado. | Prueba, sin tiendas |
+| `supabase/` | Servidor: migraciones SQL, función de avisos (`functions/ronda-avisos`), copia de seguridad y recuperación (`operacion/`), restauración (`pruebas/`). | |
+| `pruebas/` | Comprobaciones automáticas con datos ficticios y servidor local. Ver `pruebas/LEEME.md`. | |
+| `herramientas/` | `armar-evaluacion.py` (arma la demo). `tema-bordo.py` ya se aplicó: **no volver a correrlo**. | |
+| raíz (`index.html`, `css/`, `js/`…) y `simple/` | Versiones anteriores (noviembre de 2026), guardadas como historia del proyecto. | Históricas |
 
-Los datos **no se comparten solos** entre dispositivos. Para pasarlos de uno a otro, o para no perderlos:
-Más opciones → Hacer copia de seguridad, y en el otro dispositivo, Más opciones → Restaurar una copia.
+## Cómo funciona
 
-Recomendación: usar un solo dispositivo principal (la PC o la tablet del centro) y hacer una copia por semana.
+- **Web instalable.** HTML, CSS y JavaScript sin bibliotecas externas. Guarda en el navegador (IndexedDB) lo necesario para
+  funcionar sin conexión, y sincroniza con el servidor cuando vuelve internet. Un registro que todavía no llegó al servidor
+  se marca «Sin enviar».
+- **Servidor (Supabase).** Una base Postgres con funciones `security definer`: la app solo llama a esas funciones con una clave
+  pública (la clave «publishable» de Supabase, que está pensada para ir en el cliente y no es un secreto). Las reglas importantes
+  (permisos por rol, que un registro cerrado no se borre, el rastro de correcciones, el límite de intentos de ingreso,
+  el vencimiento de sesiones) se cumplen en el servidor, no solo en la app.
+- **Cuentas.** Cada persona del equipo entra con su usuario y contraseña. Coordinación crea los usuarios. No hay registro abierto.
+- **Alarmas.** Con la app abierta suena dentro de la app. Con la app cerrada, en Android, la alarma nativa (AlarmManager)
+  programa las rondas de los próximos 7 días. En otros celulares depende de los avisos del navegador, que pueden demorarse o no llegar:
+  **ninguna alarma está garantizada**.
 
-## Cómo usarla
+## Entornos
 
-### Opción 1: abrirla en la PC sin instalar nada
-Abrí el archivo `ronda-gervital.html` con Chrome o Edge (doble clic). Funciona sin internet y guarda los datos en esa PC. Usá siempre el mismo archivo y en la misma ubicación: si lo movés, el navegador lo toma como otra app y no ve los datos.
+| Entorno | Para qué | Datos |
+|---|---|---|
+| Demo académica (`evaluacion/`) | Docentes y presentación | Ficticios, solo en el navegador de cada persona |
+| Proyecto de prueba en Supabase (`ronda-prueba`) | Probar con dos celulares y la app de Android | Ficticios |
+| Proyecto de producción en Supabase | Uso real, **todavía no habilitado** | No se cargan ni migran datos reales sin autorización de Gervital |
 
-### Opción 2: instalarla como app en celular y PC
-Para instalarla hay que publicar la carpeta `app` en una dirección web segura (https). Algunas opciones gratuitas:
+## Publicación
 
-- **Netlify Drop** (app.netlify.com/drop): arrastrás la carpeta `app` y te da una dirección.
-- **GitHub Pages:** subís la carpeta a un repositorio y activás Pages.
+- La web se publica con GitHub Pages desde la rama `main` (carpetas `ronda3/` y `evaluacion/`).
+- La app de Android la compila GitHub Actions (`.github/workflows/android.yml`) y la deja en los *releases* del repositorio:
+  `ronda-prueba` (cada cambio, para probar) y `android-latest` (solo cuando se pide, con `[publicar-apk]` en el mensaje).
+- La firma de la app de Android que está en el repositorio es **de prueba**. Para distribuirla de verdad hay que generar una firma
+  propia y guardarla como secreto del repositorio, fuera del código.
 
-Después abrís esa dirección y la instalás:
-- **Android (Chrome):** menú ⋮ → "Instalar app".
-- **iPhone (Safari):** botón Compartir → "Agregar a inicio".
-- **PC (Chrome o Edge):** ícono de instalar a la derecha de la barra de direcciones.
+## Correr la app en una computadora
 
-Queda con su ícono, se abre a pantalla completa y funciona sin internet.
+```
+python3 -m http.server 8765      # desde la raíz del repositorio
+```
+y abrir `http://localhost:8765/ronda3/` (app) o `http://localhost:8765/evaluacion/` (demo).
 
-## Alarmas: lo que hay que saber
+## Servidor: aplicar y volver atrás
 
-- La alarma suena **mientras la app está abierta**. Dejala abierta en la PC o tablet del centro, con el volumen alto.
-- El navegador solo permite sonido después de tocar la pantalla. Al ingresar con el PIN ya queda activado.
-- En Más opciones → Alarmas y tiempos se pueden activar los avisos del sistema, que aparecen aunque estés en otra ventana.
-- Los tiempos se pueden ajustar: a los 30 minutos la toma se marca como atrasada y a las 2 horas queda "sin registrar". Conviene validarlos con enfermería.
+Las migraciones están en `supabase/migrations/` y se aplican en orden de fecha. Antes de aplicar en producción: copia de
+seguridad (`supabase/operacion/copia-de-seguridad.sql`). Para volver atrás la revisión del 16/12/2026:
+`supabase/pruebas/volver-de-20261216.sql` (comprobado en la base local: deja las funciones exactamente como antes).
 
-## Primer uso
+## Licencias
 
-1. Quien administra la app pone su nombre y un PIN.
-2. Elige si empieza con datos de ejemplo, desde la planilla o sin datos.
-3. En Equipo suma a cada persona con un PIN inicial. La primera vez que entra, la app le pide que elija su propio PIN.
-4. En Personas carga a cada persona con los días que viene y su medicación con horarios.
-
-Para borrar los datos de ejemplo: Más opciones → Alarmas y tiempos → Borrar todos los datos.
-
-## Planilla para importar
-
-Un CSV con una fila por medicamento y estas columnas, en cualquier orden:
-
-| Nombre | Medicamento | Dosis | Horario | Días | Indicación |
-|---|---|---|---|---|---|
-| Elena Rodríguez | Losartán | 50 mg | 9:00 | lun mié vie | Con el desayuno |
-| Elena Rodríguez | Metformina | 850 mg | 9:00 y 13:00 | lun mié vie | Con comida |
-
-Desde Excel o Google Sheets: Archivo → Descargar / Guardar como → CSV. En la pantalla de importar también hay una planilla modelo.
-
-## Archivos
-
-- `index.html`, `css/`, `js/`, `fonts/`, `icons/`, `img/`, `manifest.webmanifest`, `sw.js`: la app instalable.
-- `ronda-gervital.html`: la misma app en un solo archivo, para abrir directo en la PC.
-
-Código: HTML, CSS y JavaScript sin dependencias externas. Los datos se guardan en IndexedDB. Tipografías Lexend y Comfortaa (licencia SIL Open Font), incluidas.
-
-## Lo que queda para la versión con servidor
-
-- Que los datos se compartan solos entre celular y PC.
-- Que las alarmas lleguen al celular aunque la app esté cerrada (notificaciones push).
-- Respaldo automático en la nube.
+- Código: de la autora, desarrollado para el Proyecto Integrador.
+- Tipografía Figtree: SIL Open Font License 1.1 (`ronda3/fonts/OFL-Figtree.txt`).
+- Logo de Gervital: propiedad de Gervital.
+- Capacitor: licencia MIT. Supabase: servicio externo, con sus propios términos y límites de uso.

@@ -5,14 +5,11 @@ async function cargarEjemplo(adminId) {
   const hoy = today();
   const inicio = addDays(hoy, -14);
   const equipo = [
-    { id: "u-lucia", nombre: "Lucía Gómez", rol: "Enfermería", pin: "1234", admin: false },
-    { id: "u-martin", nombre: "Martín Acosta", rol: "Cuidado", pin: "2580", admin: false },
-    { id: "u-sofia", nombre: "Sofía Núñez", rol: "Psicomotricidad", pin: "1111", admin: false, activo: false },
+    { id: "u-lucia", nombre: "Lucía Gómez", rol: "Enfermería", admin: false },
+    { id: "u-martin", nombre: "Martín Acosta", rol: "Cuidado", admin: false },
+    { id: "u-sofia", nombre: "Sofía Núñez", rol: "Psicomotricidad", admin: false, activo: false },
   ];
-  for (const e of equipo) {
-    const salt = uid();
-    saveStaff({ id: e.id, nombre: e.nombre, rol: e.rol, admin: e.admin, activo: e.activo !== false, salt, pin: await hashPin(e.pin, salt), cambiarPin: false, creado: Date.now(), ejemplo: e.pin });
-  }
+  for (const e of equipo) saveStaff({ id: e.id, nombre: e.nombre, rol: e.rol, admin: e.admin, activo: e.activo !== false, creado: Date.now() });
 
   const P = [
     ["p-elena", "Elena Rodríguez", [1, 3, 5], "Prefiere que le cuenten para qué es cada pastilla. Toma con jugo.", "Penicilina", "Laura (hija)", "099 123 456",
@@ -64,5 +61,5 @@ async function cargarEjemplo(adminId) {
   regs.forEach((r) => S.reg.set(r.id, r));
   await DB.putMany("registros", regs);
   await DB.putMany("ausencias", [...S.aus.values()]);
-  saveCfg({ responsableHabitual: "u-lucia", inicio });
+  saveCfg({ inicio });
 }

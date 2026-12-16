@@ -115,12 +115,20 @@ const Nube = {
           aGuardar.push([x.tienda, { ...x.data, _seq: x.seq }]); cambios++;
         }
         for (const x of res.rechazados) delete ahora[`${x.tienda}|${x.id}`];
-        /* El servidor no aceptó un cambio (no le corresponde a este usuario): se vuelve a bajar todo para mostrar lo que vale */
-        if (res.rechazados.length || res.conflictos.some((x) => x.motivo === "permiso")) { lsSet("ronda-seq", "0"); this.avisoPermiso = true; }
+        /* El servidor no aceptó un cambio: se vuelve a bajar todo para mostrar lo que vale.
+           «permiso»: no le corresponde a este usuario. «datos»: lo que llegó no tiene la forma que Ronda guarda (por ejemplo,
+           un registro con fecha futura porque el celular tiene la fecha corrida). Eso no queda en este celular como si estuviera guardado. */
+        const invalidos = res.rechazados.filter((x) => x.motivo === "datos");
+        const sinPermiso = res.rechazados.length > invalidos.length || res.conflictos.some((x) => x.motivo === "permiso");
+        if (sinPermiso || invalidos.length) lsSet("ronda-seq", "0");
+        if (sinPermiso) this.avisoPermiso = true;
+        if (invalidos.length) { this.avisoDatos = invalidos.some((x) => x.detalle === "fecha futura") ? "fecha" : "otro"; cambios++; }
         this.guardarCola(ahora);
+        for (const x of invalidos) { if (gen !== this._gen) return; await DB.del(x.tienda, x.id).catch(() => {}); }
         for (const [t, d] of aGuardar) { if (gen !== this._gen) return; await DB.put(t, d); }
-        const reales = res.conflictos.filter((x) => !x.silencioso).length;
+        const reales = res.conflictos.filter((x) => !x.silencioso && x.tienda === "registros").length;
         if (reales) this.avisoConflicto = reales;
+        if (res.conflictos.some((x) => !x.silencioso && x.tienda === "ausencias")) this.avisoAusencia = true;
       }
       let filas;
       do {
@@ -151,7 +159,13 @@ const Nube = {
         if (listo && !ui.sheet && !isTyping()) render();
       }
       if (this.avisoPermiso && listo && S.user) { this.avisoPermiso = false; toast("Ese cambio lo hace coordinación. No se guardó.", false, "info"); }
+      if (this.avisoAusencia && listo && S.user) { this.avisoAusencia = false; toast("Otra persona cambió mientras tanto quién vino hoy. Revisá la lista.", false, "info"); }
       if (this.avisoConflicto && listo && S.user) { const n = this.avisoConflicto; this.avisoConflicto = 0; toast(enConflicto().some(dobleDada) ? (esAdmin() ? "Posible doble toma: otra persona ya la había registrado como dada. Falta tu revisión." : "Posible doble toma: otra persona ya la había registrado como dada. Avisá a coordinación.") : n === 1 ? "Otra persona ya había registrado una toma. Quedó marcada para revisar." : `Otra persona ya había registrado ${n} tomas. Quedaron marcadas para revisar.`, false, "info"); }
+      if (this.avisoDatos && listo && S.user) {
+        const q = this.avisoDatos; this.avisoDatos = null;
+        toast(q === "fecha" ? "Ese registro no se guardó: la fecha de este celular está adelantada. Corregila en los ajustes del celular y anotalo de nuevo."
+          : "Un cambio no se guardó: el servidor no lo aceptó. Revisalo y anotalo de nuevo.", false, "bad");
+      }
       this.estado = "ok"; this.ultima = Date.now(); lsSet("ronda-ultima", String(this.ultima));
       if (antes !== "ok" && listo && !ui.sheet && !isTyping()) render();
       this.reloj();
@@ -196,18 +210,6 @@ const Nube = {
       c[`${t}|${o.id}`] = { tienda: t, id: o.id, data: d, borrado: false };
     }
     this.guardarCola(c);
-  },
-  /* Otro celular: se une con el link o el código del centro */
-  async unirse(texto, reemplazar) {
-    const clave = leerClave(texto);
-    if (!clave) throw new Error("codigo");
-    const filas = await this.rpc("ronda_bajar", { p_clave: clave, p_desde: 0 }).catch((e) => { throw new Error(e.status ? "codigo" : "red"); });
-    if (reemplazar) await DB.clearAll();
-    lsSet("ronda-centro", clave); lsSet("ronda-seq", "0"); this.guardarCola({});
-    if (!filas.length) await this.subirTodo();
-    S.user = null; ui = UI0();
-    await this.sincronizar();
-    await loadAll();
   },
 
   /* ---------- Cuentas: usuario y contraseña ---------- */
@@ -273,7 +275,6 @@ const Nube = {
     try { await this.rpc("ronda_subir2", { p_token: "", p_docs: [] }); return false; }
     catch (e) { return e.status !== 404 && String(e.message).includes("sesion vencida"); }
   },
-  link() { return `${location.origin}${location.pathname}#centro=${this.clave}`; },
 
   /* ---------- Alarma con la app cerrada (Web Push) ---------- */
   get pushPosible() { return this.disponible && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; },
@@ -304,11 +305,6 @@ const Nube = {
   },
 };
 
-function leerClave(texto) {
-  const s = String(texto || "").trim();
-  const m = s.match(/centro=([A-Za-z0-9_-]{24,})/) || s.match(/^([A-Za-z0-9_-]{24,})$/);
-  return m ? m[1] : null;
-}
 function b64urlBytes(s) { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); }
 const LS = EVAL ? "r3eval-" : DEMO ? "r3demo-" : "r3-";
 function lsGet(k) { try { return localStorage.getItem(LS + k); } catch (e) { return null; } }

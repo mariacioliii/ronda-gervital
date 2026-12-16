@@ -1,0 +1,31 @@
+// Letra del sistema ampliada: qué elementos se salen de la pantalla. uso: node zoom.js <zoom> <ancho> <alto> [carpeta]
+const { chromium } = require('playwright');
+const Z = +process.argv[2] || 200, W = +process.argv[3] || 360, H = +process.argv[4] || 740, O = process.argv[5] || '';
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Montevideo', locale: 'es-UY', reducedMotion: 'reduce' });
+  await ctx.route(/supabase\.co/, r => r.abort());
+  const p = await ctx.newPage();
+  await p.clock.install({ time: new Date('2026-11-26T09:02:00-03:00') }); await p.clock.resume();
+  await p.goto('http://localhost:8765/ronda3/'); await p.waitForTimeout(800);
+  await p.addStyleTag({ content: `html, html * { -webkit-text-size-adjust: ${Z}% !important; text-size-adjust: ${Z}% !important; }` });
+  await p.evaluate((w) => { window.__W0 = w; window.dispatchEvent(new Event('resize')); }, W);
+  await p.evaluate(async () => { await cargarEjemplo('u-martin'); await loadAll(); const u = staffById('u-lucia'); u.usuario = 'lucia'; iniciarSesion({ ...u, admin: true }, true); render(); });
+  const fuera = () => p.evaluate(() => { const W0 = window.__W0; const top = document.querySelector('.alarm') || document.querySelector('.sheet') || document.querySelector('.drawer') || document.querySelector('#app'); const res = []; const tr = top.getBoundingClientRect();
+    top.querySelectorAll('*').forEach((el) => { const r = el.getBoundingClientRect(); if (!r.width || !r.height || el.closest('.side,.dpills,.rueda,.prox-anim,[aria-hidden=true]')) return; const txt = [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()); if (!txt && !el.matches('button,input,select,textarea')) return; if (r.left < -1 || r.right > W0 + 1) res.push(`${el.tagName}.${String(el.className).split(' ')[0]} «${(el.textContent || '').trim().slice(0, 24)}» x ${Math.round(r.left)}..${Math.round(r.right)}`); });
+    return { capa: top.className.split(' ')[0], capaX: [Math.round(tr.left), Math.round(tr.right)], sw: document.documentElement.scrollWidth, vw: innerWidth, zoomAlto: document.documentElement.classList.contains('zoom-alto'), fuera: res.slice(0, 14) }; });
+  const paso = async (n, f) => { await f(); await p.waitForTimeout(300); const r = await fuera(); console.log(n, JSON.stringify(r)); if (O) await p.screenshot({ path: `${O}/${n}.png` }); };
+  if (O) require('fs').mkdirSync(O, { recursive: true });
+  await paso('hoy', async () => {});
+  await paso('confirmar', async () => { await p.locator('.pc.pend .a-dar').first().click(); });
+  await paso('otra', async () => { await p.evaluate(() => { A.closeSheet(); render(); }); await p.locator('.pc.pend .a2[data-s="otra"]').nth(1).click(); });
+  await paso('nodio', async () => { await p.locator('.opt[data-s="nodio"]').click(); });
+  await paso('alarma', async () => { await p.evaluate(() => { A.closeSheet(); Alarm.probar('ronda'); Sound.stop(); }); });
+  await paso('historial', async () => { await p.evaluate(() => { Alarm.cerrar(); goTab('historial'); render(); }); });
+  await paso('personas', async () => { await p.evaluate(() => { goTab('personas'); render(); }); });
+  await paso('perfil', async () => { await p.evaluate(() => { goTab('mas'); render(); }); });
+  await paso('ajustes', async () => { await p.evaluate(() => { A.sub({ sub: 'ajustes' }); render(); }); });
+  await paso('editar', async () => { await p.evaluate(() => { A.back(); A.editarPersona({ pid: 'p-elena' }); render(); }); });
+  await paso('medicamento', async () => { await p.evaluate(() => { A.medEdit({ i: 0 }); render(); }); });
+  await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

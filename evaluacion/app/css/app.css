@@ -316,7 +316,7 @@ h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -.01em; }
 /* Vacío */
 .empty { text-align: center; padding: 40px 20px; color: var(--ink-2); }
 .empty .mk { width: 64px; height: 64px; color: var(--line-2); margin-bottom: 10px; }
-.empty h3 { color: var(--ink); margin-bottom: 6px; }
+.empty h2 { color: var(--ink); margin-bottom: 6px; }
 .done-msg { display: flex; gap: 14px; align-items: center; padding: 18px; border-radius: var(--r-lg); background: var(--ok-bg); color: var(--ok); }
 .done-msg .ic { width: 48px; height: 48px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; flex: none; }
 .done-msg b { display: block; color: var(--ink); font-size: calc(18px * var(--ts)); }
@@ -720,7 +720,7 @@ html.w980 .side .nav .av.xs { margin: -2px 0; }
 .todas { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px; border-top: 1px solid var(--line); font-weight: 700; color: var(--violeta-osc); background: var(--lila-2); }
 
 .sec-t { display: flex; align-items: center; gap: 8px; margin: 22px 4px 10px; }
-.sec-t h3 { margin: 0; font-size: calc(16px * var(--ts)); }
+.sec-t h2 { margin: 0; font-size: calc(16px * var(--ts)); }
 .sec-t span { font-size: calc(13px * var(--ts)); font-weight: 700; color: var(--ink-3); background: var(--mute-bg); border-radius: 99px; padding: 1px 9px; }
 .hechas { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
 .hecha { display: flex; align-items: center; gap: 12px; padding: 12px 14px; width: 100%; text-align: left; border-top: 1px solid var(--line); }
@@ -734,7 +734,7 @@ html.w980 .side .nav .av.xs { margin: -2px 0; }
 .listo b { font-size: calc(18px * var(--ts)); }
 .vacio { text-align: center; padding: 50px 16px; color: var(--ink-3); }
 .vacio .mk { width: 54px; height: 54px; color: var(--line-2); }
-.vacio h3 { color: var(--ink-2); font-size: calc(18px * var(--ts)); margin: 12px 0 0; }
+.vacio h2 { color: var(--ink-2); font-size: calc(18px * var(--ts)); margin: 12px 0 0; }
 .invita { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 16px; padding: 14px 16px; border-radius: 18px; background: var(--lila); color: var(--violeta-osc); }
 .invita b { font-size: calc(15.5px * var(--ts)); }
 .pasos { display: flex; flex-direction: column; gap: 10px; }
@@ -766,7 +766,7 @@ html.w980 .hoy-top .reloj { display: none; }
 .res.ok { background: var(--ok-bg); color: var(--ok); }
 .res.ok .ic { width: 44px; height: 44px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; flex: none; }
 .res.ok small { color: var(--ink-2); }
-.sec-t.bad h3 { color: var(--bad); }
+.sec-t.bad h2 { color: var(--bad); }
 .sec-t.bad span { background: var(--bad-bg); color: var(--bad); }
 .sec-t.tap { width: 100%; text-align: left; color: var(--ink); }
 .tomas { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
@@ -945,7 +945,7 @@ main.page { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
 #app:not([data-kv]) .pc { animation-delay: calc(160ms + var(--i, 0) * 55ms); }
 @keyframes entra { from { opacity: 0; transform: translateY(14px); } }
 
-.sec-t h3 { font-weight: 500; }
+.sec-t h2 { font-weight: 500; }
 .sec-t span { font-weight: 500; }
 .tomas { box-shadow: none; border-radius: 20px; }
 .mini { font-weight: 500; background: var(--surface-2); color: var(--noche); min-height: 40px; padding: 0 14px; }
@@ -1314,7 +1314,7 @@ button.li:hover { background: var(--surface-2); }
 
 /* Vacíos e ilustraciones: quietas */
 .vacio, .empty { text-align: center; padding: 36px 20px 28px; }
-.vacio h3, .empty h3 { color: var(--ink); font-size: calc(20px * var(--ts)); font-weight: 700; margin: 0 0 6px; }
+.vacio h2, .empty h2 { color: var(--ink); font-size: calc(20px * var(--ts)); font-weight: 700; margin: 0 0 6px; }
 .vacio p, .empty p { color: var(--ink-2); font-size: calc(16px * var(--ts)); line-height: 1.45; max-width: 34ch; margin: 0 auto 16px; }
 .empty .btn { margin-top: 14px; }
 .ip { display: block; width: 160px; height: auto; margin: 0 auto 14px; overflow: visible; }
@@ -1575,3 +1575,102 @@ html.zoom-alto .hrow .hh small { display: inline; margin-left: 8px; }
 .alarm.atraso { background: #B5330A; }
 .alarm.atraso .al-posp { color: #B5330A; }
 .alarm.atraso .al-k, .alarm.atraso .al-off { color: #fff; }
+
+
+/* ===== Compilación 26 · accesibilidad (referencia: WCAG 2.2, nivel AA) =====
+   Cada regla responde a una medición hecha sobre la compilación 25. El criterio va entre paréntesis. */
+:root { --borde-control: #8A766E; } /* 4,3:1 sobre blanco, 4,0:1 sobre el fondo y 3,4:1 sobre la crema */
+
+/* Campos: el borde es lo único que los separa del fondo, así que tiene que verse (1.4.11) */
+input[type=text], input[type=tel], input[type=time], input[type=number], input[type=password], input[type=search], select, textarea, .fld input { border-color: var(--borde-control); }
+/* Campo con foco: borde bordó de 2 px, no solo un halo tenue (2.4.7) */
+input:focus, select:focus, textarea:focus, .fld input:focus { border-color: var(--uva); box-shadow: 0 0 0 1px var(--uva), 0 0 0 4px rgba(91, 30, 54, .16); }
+
+/* Interruptor apagado: contorno y perilla oscuros. Encendido: bordó lleno con perilla blanca.
+   Cambian la posición, el relleno y el tamaño de la perilla, no solo el color (1.4.11 y 1.4.1) */
+.sw { background: #fff; box-shadow: inset 0 0 0 2px var(--borde-control); }
+.sw::after { top: 6px; left: 6px; width: 20px; height: 20px; background: var(--ink-3); box-shadow: none; }
+[aria-checked="true"] .sw { background: var(--uva); box-shadow: none; }
+[aria-checked="true"] .sw::after { top: 4px; left: 4px; width: 24px; height: 24px; background: #fff; }
+
+/* Selector de período: lo elegido lleva relleno rosa, borde bordó y letra más pesada, como los filtros (1.4.11) */
+.seg button[aria-pressed="true"] { background: #EFD9E2; color: var(--uva); font-weight: 700; box-shadow: inset 0 0 0 2px var(--uva); }
+
+/* Iniciales de una cuenta sin acceso: gris legible en vez de transparencia (1.4.3) */
+.av.off { opacity: 1; background: var(--surface-2) !important; color: var(--ink-2); }
+
+/* Foco del teclado: blanco sobre los fondos oscuros, donde el bordó no se distingue (2.4.7 y 1.4.11) */
+.alarm :focus-visible, .toast :focus-visible { outline-color: #fff; }
+/* La página recibe el foco al cambiar de pantalla, para que el lector de pantalla empiece arriba: no hace falta dibujarlo */
+#main:focus { outline: none; }
+
+/* Lo que recibe el foco no queda tapado por la barra de abajo ni por los botones fijos de una hoja (2.4.11) */
+html { scroll-padding-top: 12px; scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b) + 28px); }
+html.phone #app { scroll-padding-top: 12px; scroll-padding-bottom: calc(var(--tab-h) + 28px); }
+.sheet { scroll-padding-bottom: 108px; }
+
+/* Celular acostado o ventana muy baja: la alarma se puede recorrer y ningún botón queda fuera de la pantalla (1.3.4 y 1.4.10) */
+@media (max-height: 560px) {
+  .alarm { overflow-y: auto; justify-content: flex-start; gap: 14px; }
+  .alarm::before, .alarm::after { display: none; }
+  .alarm h2 { font-size: clamp(56px, 22vh, 96px); }
+  .al-q { margin: 8px 0 10px; }
+}
+@media (max-height: 560px) and (min-width: 640px) {
+  .alarm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); grid-template-rows: auto 1fr; align-items: center; column-gap: 28px; }
+  .alarm .al-top { grid-column: 1 / -1; }
+  .alarm .al-acts { margin: 0; }
+}
+/* Horario elegido (fondo bordó): el foco va en blanco y por dentro */
+.hora-chip.sel :focus-visible { outline-color: #fff; outline-offset: -3px; }
+/* Rueda de la hora con teclado: se ve cuál de las dos columnas (hora o minutos) tiene el foco */
+.rd-col:focus-visible .rd-it.on { border-radius: 999px; box-shadow: inset 0 0 0 2px var(--uva); }
+.rueda:has(.rd-col:focus-visible) .rd-sel { box-shadow: none; }
+/* Hojas más altas que la pantalla: sin aceleración gráfica (capturas, escritorios remotos) las esquinas redondeadas salían negras.
+   Con el fondo declarado como imagen de un solo color, el navegador lo pinta junto con el recorte redondeado. */
+.sheet, .drawer { background-image: linear-gradient(var(--surface), var(--surface)); }
+
+/* Letra del sistema cerca del máximo (200 %): lo que iba en fila se apila, los números grandes se achican
+   y ningún texto ni botón queda fuera de la pantalla (1.4.4). Los tamaños de acá se duplican al mostrarse. */
+html.zoom-max .sheet, html.zoom-max .drawer { max-width: 100vw; }
+html.zoom-max .sh, html.zoom-max .section, html.zoom-max .subhead, html.zoom-max .pc-who, html.zoom-max .formbar, html.zoom-max .switch { flex-wrap: wrap; }
+html.zoom-max .grow, html.zoom-max .sh > div, html.zoom-max .opt > span, html.zoom-max .btn, html.zoom-max .h2, html.zoom-max h1, html.zoom-max .pc-n, html.zoom-max .md, html.zoom-max .conf-l li, html.zoom-max p { min-width: 0; overflow-wrap: break-word; }
+html.zoom-max .sheet .h2, html.zoom-max .drawer .h2, html.zoom-max .subhead .h2 { font-size: 18px; }
+html.zoom-max .btn { white-space: normal; height: auto; padding-top: 8px; padding-bottom: 8px; }
+html.zoom-max .prox-t { font-size: 42px; }
+html.zoom-max .alarm h2 { font-size: 15vw; }
+html.zoom-max .ag-h { grid-template-columns: minmax(0, 1fr) auto; }
+html.zoom-max .ag-h .ag-hora { grid-column: 1 / -1; font-size: 24px; }
+html.zoom-max .pc-acts, html.zoom-max .pc-acts.tarde, html.zoom-max .pc-acts:not(.tarde) { grid-template-columns: minmax(0, 1fr); }
+html.zoom-max .pc-acts > *, html.zoom-max .pc-acts:not(.tarde) .a-dar { grid-column: auto; }
+html.zoom-max .pc.falta .pc-acts { display: grid; }
+html.zoom-max .timepick, html.zoom-max .timepick.tres { grid-template-columns: minmax(0, 1fr); }
+html.zoom-max .formbar .btn { flex: 1 1 100%; }
+/* Entrada: con la letra del sistema ampliada, el rótulo y lo escrito necesitan un campo más alto para no encimarse */
+html.zoom-alto .fld input { height: 76px; padding-top: 34px; }
+html.zoom-alto .fld > span { top: 24px; }
+html.zoom-alto .fld input:focus + span, html.zoom-alto .fld input:not(:placeholder-shown) + span { top: 8px; }
+html.zoom-alto .fld .ojo { top: 14px; }
+html.zoom-max .fld input { height: 94px; padding-top: 44px; }
+html.zoom-max .fld > span { top: 30px; }
+html.zoom-max .fld .ojo { top: 23px; }
+/* Iniciales y globo de pendientes: el círculo no crece con la letra del sistema, así que la letra de adentro se contiene */
+html.zoom-alto .av { font-size: 12.5px; }
+html.zoom-alto .av.sm, html.zoom-alto .av.xs { font-size: 8.5px; }
+html.zoom-alto .av.lg { font-size: 19px; }
+html.zoom-alto .av.xl { font-size: 28px; }
+html.zoom-max .av { font-size: 10.5px; }
+html.zoom-max .av.sm, html.zoom-max .av.xs { font-size: 7.5px; }
+html.zoom-max .av.lg { font-size: 15px; }
+html.zoom-max .av.xl { font-size: 22px; }
+html.zoom-alto .tab .badge { display: grid; place-items: center; top: -9px; min-width: 27px; height: 27px; padding: 0 4px; line-height: 1; border-radius: 14px; font-size: 11px; }
+html.zoom-max .tab .badge { top: -11px; min-width: 30px; height: 30px; border-radius: 15px; font-size: 10px; }
+html.zoom-max .opt.solo { flex-wrap: wrap; padding: 12px; }
+html.zoom-max .opt.solo .a-dar { flex: 1 1 100%; }
+html.zoom-max .opts, html.zoom-max .opt { max-width: 100%; }
+html.zoom-max .resumen { grid-template-columns: minmax(0, 1fr); }
+html.zoom-max .resumen div { display: flex; align-items: baseline; gap: 12px; padding: 10px 16px; }
+html.zoom-max .seg { display: flex; flex-wrap: wrap; border-radius: 24px; }
+html.zoom-max select { max-width: 100%; text-overflow: ellipsis; }
+/* Un botón con texto largo baja a dos renglones antes que salirse de la pantalla */
+html.zoom-alto .btn, html[data-letra="mayor"] .btn, html.n360[data-letra="grande"] .btn { white-space: normal; height: auto; max-width: 100%; padding-top: 8px; padding-bottom: 8px; overflow-wrap: break-word; }

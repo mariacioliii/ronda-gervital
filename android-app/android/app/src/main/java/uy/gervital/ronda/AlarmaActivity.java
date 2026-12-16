@@ -51,7 +51,9 @@ public class AlarmaActivity extends Activity {
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
     private void armar() {
-        int noche = Color.parseColor("#46182C");
+        // Igual que la alarma de la web: la de ronda en bordó noche y la de atraso en bermellón, para que no se confundan
+        boolean atraso = "atraso".equals(AlarmaService.tipoActual);
+        int noche = atraso ? Color.parseColor("#B5330A") : Color.parseColor("#46182C");
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -60,7 +62,7 @@ public class AlarmaActivity extends Activity {
 
         TextView k = new TextView(this);
         k.setText("atraso".equals(AlarmaService.tipoActual) ? "RONDA ATRASADA" : "RONDA ACTUAL");
-        k.setTextColor(Color.parseColor("#D9BFCA"));
+        k.setTextColor(atraso ? Color.WHITE : Color.parseColor("#D9BFCA"));
         k.setTextSize(13);
         k.setLetterSpacing(0.14f);
         k.setGravity(Gravity.START);
@@ -75,7 +77,7 @@ public class AlarmaActivity extends Activity {
 
         TextView c = new TextView(this);
         c.setText(AlarmaService.textoActual);
-        c.setTextColor(Color.parseColor("#EBDCE2"));
+        c.setTextColor(atraso ? Color.WHITE : Color.parseColor("#EBDCE2"));
         c.setTextSize(20);
         c.setGravity(Gravity.CENTER);
         c.setPadding(0, dp(10), 0, 0);
@@ -86,10 +88,12 @@ public class AlarmaActivity extends Activity {
         posp.setOnClickListener(v -> { AlarmaService.posponer(this); finish(); });
         TextView apagar = new TextView(this);
         apagar.setText("Apagar");
-        apagar.setTextColor(Color.parseColor("#B79CA7"));
+        apagar.setTextColor(atraso ? Color.WHITE : Color.parseColor("#9EFFFFFF"));
         apagar.setTextSize(14);
         apagar.setGravity(Gravity.CENTER);
-        apagar.setPadding(dp(24), dp(14), dp(24), dp(6));
+        apagar.setPadding(dp(24), dp(12), dp(24), dp(4));
+        apagar.setMinHeight(dp(48)); // zona tocable de 48 dp, como en la web
+        apagar.setMinWidth(dp(120));
         apagar.setOnClickListener(v -> { AlarmaService.parar(this); finish(); });
 
         col.addView(k, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -154,8 +158,8 @@ public class AlarmaActivity extends Activity {
         b.setStateListAnimator(null);
         GradientDrawable g = new GradientDrawable();
         g.setColor(fondo);
-        g.setCornerRadius(dp(40));
-        if (fondo == Color.TRANSPARENT) g.setStroke(dp(1), Color.parseColor("#66FFFFFF"));
+        g.setCornerRadius(dp(16)); // diseño de la alarma del 1/12: esquinas de 16 y borde de 2 en «Posponer»
+        if (fondo == Color.TRANSPARENT) g.setStroke(dp(2), Color.parseColor("#73FFFFFF"));
         b.setBackground(g);
         return b;
     }

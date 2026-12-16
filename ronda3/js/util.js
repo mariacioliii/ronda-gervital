@@ -63,17 +63,6 @@ const AV = ["#46182C", "#5B1E36", "#5B4A7A", "#8C4A6A", "#4D6478", "#6B5A3E", "#
 const avColor = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return AV[h % AV.length]; };
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p || s + "s"}`;
 
-/* Hash de PIN (SHA-256 con sal); fallback simple si no hay crypto.subtle */
-async function hashPin(pin, salt) {
-  const txt = `${salt}:${pin}:ronda`;
-  try {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
-    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  } catch (e) {
-    let h = 5381; for (const c of txt) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0; return "f" + h.toString(16);
-  }
-}
-
 /* Descarga de archivos */
 function descargar(nombre, contenido, tipo = "text/plain") {
   if (window.RONDA_ARTIFACT && typeof contenido === "string") {

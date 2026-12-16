@@ -33,7 +33,9 @@ const Vista = {
   },
   aplicar() {
     const h = document.documentElement;
-    const puede = window.innerWidth >= 760;
+    /* «Ver como app de celular» es para mostrar Ronda en una computadora. En un celular acostado (ancho pero bajo, o táctil) no aparece:
+       tapaba la pestaña Perfil y los botones de las hojas. Tampoco en la app de Android. */
+    const puede = window.innerWidth >= 760 && window.innerHeight >= 560 && !window.RONDA_NATIVA && !(window.matchMedia && matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
     const cel = this.celular && puede;
     h.classList.toggle("phone", cel);
     const w = cel ? 400 : window.innerWidth;
@@ -50,12 +52,31 @@ const scroller = () => (document.documentElement.classList.contains("phone") ? $
 function toTop() { const sc = scroller(); if (sc) sc.scrollTop = 0; else window.scrollTo(0, 0); }
 
 /* ---------- Render ---------- */
+/* La pantalla se redibuja entera en cada cambio. Para que eso no se note con teclado ni con lector de pantalla:
+   el foco vuelve al mismo control (o a quien abrió la hoja, cuando se cierra), el fondo de una hoja queda inerte,
+   y una hoja conserva su desplazamiento. */
+const comillas = (v) => String(v).replace(/["\\]/g, "\\$&");
+function controlSel(el) {
+  if (!el || !el.matches || !el.closest("#app") || !el.matches("button, a[href], [tabindex='0']")) return null;
+  let sel = el.tagName.toLowerCase();
+  for (const a of el.attributes) if (/^data-(act|tab|s|id|ids|pid|uid|k|v|n|i|h|d|sub|rd)$/.test(a.name)) sel += `[${a.name}="${comillas(a.value)}"]`;
+  if (sel === el.tagName.toLowerCase()) return null;
+  const capa = el.closest(".alarm, .sheet, .drawer, .toast, .tabs, .side");
+  return (capa ? "." + capa.classList[0] + " " : "#main ") + sel;
+}
+const capaActual = () => (Alarm.activa ? "a" : ui.sheet ? "s" + ui.sheet.s : ui.ficha ? "f" : "");
+const TITULOS = { hoy: "Hoy", personas: "Personas", historial: "Historial", mas: "Perfil", persona: "Persona", equipo: "Usuarios", ajustes: "Alarmas y tiempos", importar: "Importar planilla" };
+let tituloBase = null;
 function render() {
   const root = $("#app");
   const sc = scroller();
   const scrollY = sc ? sc.scrollTop : window.scrollY;
-  const focusSel = document.activeElement && document.activeElement.matches("input,textarea,select") ? attrSel(document.activeElement) : null;
-  const caret = focusSel ? safeCaret(document.activeElement) : null;
+  const a0 = document.activeElement;
+  const focusSel = a0 && a0.matches("input,textarea,select") ? attrSel(a0) : null;
+  const ctlSel = focusSel ? null : controlSel(a0);
+  const caret = focusSel ? safeCaret(a0) : null;
+  const capaAntes = render.capa || "";
+  const hojaAntes = $(".sheet") || $(".drawer"), hojaTop = hojaAntes ? hojaAntes.scrollTop : 0;
 
   let html;
   if (!listo) html = vSplash();
@@ -73,18 +94,35 @@ function render() {
   /* Las entradas animadas se ven solo cuando algo aparece, no en cada re-render */
   const keys = { v: S.user ? `${ui.tab}|${ui.sub || ""}` : "gate", s: ui.sheet ? ui.sheet.s + (ui.sheet.id || "") : "", f: ui.ficha || "", a: Alarm.activa ? "1" : "", t: ui.toast ? ui.toast.msg : "" };
   for (const k in keys) root.toggleAttribute("data-k" + k, !!keys[k] && keys[k] === prevKeys[k]);
+  const mismaVista = keys.v === prevKeys.v;
   prevKeys = keys;
   root.innerHTML = html;
   document.body.style.overflow = ui.sheet || Alarm.activa || ui.ficha ? "hidden" : "";
 
-  if (focusSel) { const el = $(focusSel); if (el) { el.focus({ preventScroll: true }); if (caret != null) try { el.setSelectionRange(caret, caret); } catch (e) {} } }
+  /* Con una hoja, la ficha o la alarma abiertas, lo de atrás no recibe foco ni lo lee el lector de pantalla */
+  const capa = capaActual();
+  const arriba = Alarm.activa ? $(".alarm") : ui.sheet ? $(".scrim") : ui.ficha ? $(".drawer") : null;
+  if (arriba) for (const el of root.children) if (el !== arriba && !el.classList.contains("toast") && !(el.classList.contains("drawer-scrim") && arriba.classList.contains("drawer"))) el.inert = true;
+  const vb = $("#vista"); if (vb) vb.inert = !!arriba;
+  /* Una hoja que se redibuja (al elegir un motivo, por ejemplo) no vuelve arriba */
+  if (capa && capa === capaAntes && hojaTop) { const h = $(".sheet") || $(".drawer"); if (h) h.scrollTop = hojaTop; }
+
   if (sc) sc.scrollTop = scrollY; else window.scrollTo(0, scrollY);
   marcoScroll();
   initRuedas();
-  /* Lector de pantalla y teclado: al abrirse una hoja, la ficha o la alarma, el foco entra ahí */
-  const capa = Alarm.activa ? "a" : ui.sheet ? "s" + ui.sheet.s : ui.ficha ? "f" : "";
-  if (capa && capa !== render.capa && !focusSel) { const c = $(".alarm") || $(".sheet") || $(".drawer"); if (c) c.focus({ preventScroll: true }); }
+  /* Foco: 1) el campo en el que se estaba escribiendo; 2) al abrirse una hoja, la ficha o la alarma, entra ahí;
+     3) al cerrarse, vuelve al control que la abrió; 4) si no, al mismo control de antes; 5) al cambiar de pantalla, al contenido. */
+  const enfocar = (el) => { if (el) el.focus({ preventScroll: true }); return !!el; };
+  if (focusSel && $(focusSel)) { const el = $(focusSel); enfocar(el); if (caret != null) try { el.setSelectionRange(caret, caret); } catch (e) {} }
+  else if (capa && capa !== capaAntes) { if (!capaAntes) render.vuelve = ctlSel; enfocar($(".alarm") || $(".sheet") || $(".drawer")); }
+  else if (!capa && capaAntes) { const v = render.vuelve; render.vuelve = null; if (!(v && enfocar($(v))) && a0 && a0 !== document.body) enfocar($("#main")); }
+  else if (ctlSel && enfocar($(ctlSel))) { /* sigue donde estaba */ }
+  else if (a0 && a0 !== document.body && a0.closest && a0.closest("#app")) enfocar(capa ? $(".alarm") || $(".sheet") || $(".drawer") : !mismaVista ? $("#main") : $("#main"));
   render.capa = capa;
+  /* Título de la pestaña del navegador según la pantalla */
+  if (tituloBase == null) tituloBase = document.title;
+  const tit = !listo ? "" : !S.user ? "Entrar" : TITULOS[ui.sub] || TITULOS[ui.tab] || "";
+  const titulo = tit ? `${tit} · ${tituloBase}` : tituloBase; if (document.title !== titulo) document.title = titulo;
   if (ui.scrollTo) { const el = root.querySelector(`[data-ronda="${ui.scrollTo}"]`); ui.scrollTo = null; if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })); }
 }
 function marcoScroll() { const a = $("#app"); a.style.setProperty("--st", (scroller() ? a.scrollTop : 0) + "px"); }
@@ -95,10 +133,17 @@ function attrSel(el) {
 function safeCaret(el) { try { return el.selectionStart; } catch (e) { return null; } }
 
 let toastTimer;
+/* Lo que la app avisa sin cambiar de pantalla lo lee el lector desde dos regiones fijas (index.html): una tranquila y una urgente */
+function decir(msg, urgente) {
+  const el = document.getElementById(urgente ? "voz-ya" : "voz"); if (!el) return;
+  el.textContent = ""; setTimeout(() => { el.textContent = msg; }, 60);
+}
 function toast(msg, undoable, kind) {
   ui.toast = { msg, undo: !!undoable, kind };
+  decir(msg + (undoable ? ". Hay un botón Deshacer." : ""), kind === "bad");
+  if (!undoable) undoStack = null; // solo el aviso de «Recordarme en…» ofrece deshacer
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { ui.toast = null; if (!undoable) {} undoStack = undoable ? null : undoStack; renderSoft(); }, undoable ? 7000 : kind ? 9000 : 4000);
+  toastTimer = setTimeout(() => { ui.toast = null; if (undoable) undoStack = null; renderSoft(); }, undoable ? 7000 : kind ? 9000 : 4000);
   render();
 }
 /* Re-render que no pisa lo que se está escribiendo */
@@ -112,13 +157,14 @@ function renderSoft() {
 const LETRAS = [{ v: "normal", t: "Normal", px: 18 }, { v: "grande", t: "Grande", px: 22 }, { v: "mayor", t: "Más grande", px: 26 }];
 const letraActual = () => { const v = lsGet("ronda-letra"); return LETRAS.some((l) => l.v === v) ? v : "normal"; };
 /* Letra del sistema (Android: Pantalla → Tamaño de fuente). Si el celular agranda el texto 1,5 veces o más,
-   algunas filas pasan a apilarse para que ningún botón quede cortado. */
+   algunas filas pasan a apilarse para que ningún botón quede cortado. Cerca del doble (el máximo de Android), se apila todo. */
 function medirZoomSistema() {
   try {
     const s = document.createElement("span");
     s.textContent = "M"; s.style.cssText = "position:absolute;visibility:hidden;left:-999px;top:0;font-size:100px;line-height:1;display:block";
     document.body.appendChild(s); const z = s.getBoundingClientRect().height / 100; s.remove();
     document.documentElement.classList.toggle("zoom-alto", z >= 1.45);
+    document.documentElement.classList.toggle("zoom-max", z >= 1.7); // cerca del 200 %: todo se apila
   } catch (e) {}
 }
 addEventListener("resize", medirZoomSistema); document.addEventListener("visibilitychange", medirZoomSistema);
@@ -191,7 +237,7 @@ const A = {
     try {
       const u = { id: uid("u-"), nombre, usuario, rol: "", admin: true, activo: true, creado: Date.now() };
       saveStaff(u);
-      saveCfg({ inicio: today(), responsableHabitual: null });
+      saveCfg({ inicio: today() });
       await Nube.primerAdmin(usuario, pass, u.id);
       try { await Nube.entrar(usuario, pass); } catch (e) {} // abre la sesión segura (token) desde el primer momento
       iniciarSesion(staffById(u.id) || u);
@@ -249,10 +295,8 @@ const A = {
     } else if (s === "miembro") {
       const u = d.uid ? staffById(d.uid) : null;
       ui.form = { u: u ? { ...u, pass: "" } : { _nuevo: true, nombre: "", usuario: "", pass: "", admin: false, activo: true } };
-    } else if (["pin", "borrar"].includes(s)) ui.form = {};
-    else if (s === "unir") { ui.form = { unir: d.v || "" }; ui.nubeErr = null; }
-    else if (["nube", "avisos"].includes(s)) { ui.nubeErr = null; if (ui.sub !== "persona") ui.form = null; }
-    else if (s !== "restore") { if (ui.sub !== "persona") ui.form = null; }
+    } else if (s === "pin") ui.form = {};
+    else { if (s === "avisos") ui.nubeErr = null; if (ui.sub !== "persona") ui.form = null; }
     openSheet(s, { id: d.id, pid: d.pid, ids: d.ids ? d.ids.split(",") : (ui.sheet && ui.sheet.ids && ui.sheet.id === d.id ? ui.sheet.ids : null) });
   },
   closeSheet() { closeSheet(); },
@@ -301,7 +345,7 @@ const A = {
     const t = tomaPorId(ids[0]);
     ui.sheet = null; ui.form = null;
     if (ya.length) { toast(avisoYa(ya), false, "info"); return; }
-    toast(`${ids.length > 1 ? plural(ids.length, "toma") : t.m.nombre} de ${primerNombre(t.p.nombre)}: dada a las ${h}`, true);
+    toast(`${ids.length > 1 ? plural(ids.length, "toma") : t.m.nombre} de ${primerNombre(t.p.nombre)}: dada a las ${h}`);
   },
   guardarNodio(d) {
     const f = ui.form; const todas = ui.sheet.ids || [d.id];
@@ -312,7 +356,7 @@ const A = {
     ids.forEach((id, i) => { const t = tomaPorId(id); setReg(id, { ...regBase(t), estado: "nodada", motivo: f.motivo, nota: f.nota || "", horaReal: nowHM(), posp: null }, { join: i > 0 }); });
     const t = tomaPorId(ids[0]); marcarRecien(ids);
     if (ya.length) { toast(avisoYa(ya), false, "info"); return; }
-    toast(`Anotado: no se le ${ids.length > 1 ? "dieron " + plural(ids.length, "medicamento") : "dio " + t.m.nombre} a ${primerNombre(t.p.nombre)}`, true);
+    toast(`Anotado: no se le ${ids.length > 1 ? "dieron " + plural(ids.length, "medicamento") : "dio " + t.m.nombre} a ${primerNombre(t.p.nombre)}`);
   },
   posponer(d) {
     const h = hm(nowMin() + +d.n);
@@ -322,6 +366,11 @@ const A = {
     const t = tomaPorId(ids[0]);
     ui.sheet = null;
     toast(`Te lo recuerdo a las ${h}. ${ids.length > 1 ? "Siguen" : "Sigue"} sin registrar.`, true);
+  },
+  quitarRecordatorio(d) {
+    const n = quitarRecordatorio(d.ids ? d.ids.split(",") : [d.id]);
+    ui.sheet = null;
+    toast(n ? "Listo: se quitó el recordatorio. Sigue sin registrar." : "No había un recordatorio puesto.", false, n ? undefined : "info");
   },
   guardarEdit(d) {
     const t = tomaPorId(d.id); const f = ui.form;
@@ -337,7 +386,7 @@ const A = {
       setReg(d.id, data, { edit: true });
     } else setReg(d.id, { ...data, por: S.user?.id, tardio: t.fecha < today() || estado(t) === "sinreg" });
     ui.sheet = null; ui.form = null; marcarRecien([d.id]);
-    toast("Registro guardado", true);
+    toast("Registro guardado");
   },
   /* Quitar un registro no es deshacer: la toma vuelve a figurar sin registrar. Pide motivo y queda a la vista en la tarjeta. */
   borrarReg(d) {
@@ -355,7 +404,7 @@ const A = {
     const t = tomaPorId(d.id);
     resolverConflicto(d.id, +d.i);
     ui.sheet = null; marcarRecien([d.id]);
-    toast(`Se conservó un registro de ${t.m.nombre} de ${primerNombre(t.p.nombre)}. El otro quedó en la historia.`, true);
+    toast(`Se conservó un registro de ${t.m.nombre} de ${primerNombre(t.p.nombre)}. El otro quedó en la historia.`);
   },
   /* Posible doble toma: solo coordinación cierra la revisión, diciendo qué pasó */
   revisionGuardar(d) {
@@ -367,7 +416,12 @@ const A = {
   },
   async sincronizarYa() { ui.sincronizando = true; render(); await Nube.sincronizar(); ui.sincronizando = false; if (Nube.estado === "ok") toast("Datos actualizados"); },
   verConflictos() { ui.hf = { rango: "30", pid: "", estado: "conflicto" }; goTab("historial"); },
-  undo() { if (undo()) { ui.toast = null; clearTimeout(toastTimer); toast("Se deshizo el cambio"); } },
+  /* Solo «Recordarme en…» ofrece deshacer. Un registro cerrado se corrige o se quita con motivo (queda el rastro). */
+  undo() {
+    const habia = !!undoStack;
+    if (undo()) toast("Listo: se quitó el recordatorio");
+    else if (habia) toast("No se deshizo: esa toma ya quedó registrada.", false, "info");
+  },
   ausencia(d) {
     const p = persona(d.pid); const iso = today(); const on = !ausente(iso, p.id);
     if (on && !d.ok) { openSheet("confirmar", { pid: p.id, tipo: "novino" }); return; }
@@ -375,11 +429,6 @@ const A = {
     try { on && navigator.vibrate && navigator.vibrate(30); } catch (e) {}
     ui.sheet = null;
     toast(on ? `Anotado: ${primerNombre(p.nombre)} no vino hoy` : `${primerNombre(p.nombre)} sí vino hoy`);
-  },
-  setResp(d) {
-    kvSet("resp-" + today(), d.v);
-    ui.sheet = null;
-    toast(d.v === "compartida" ? "Hoy la medicación es responsabilidad de todos" : `Hoy da la medicación ${staffNombre(d.v)}`);
   },
 
   /* Personas */
@@ -391,7 +440,6 @@ const A = {
     ui.formErr = null; ui.sub = "persona"; ui.ficha = null; ui.sheet = null; toTop();
   },
   fDia(d) { const n = +d.n, f = ui.form; f.dias = f.dias.includes(n) ? f.dias.filter((x) => x !== n) : [...f.dias, n].sort(); },
-  fToggle(d) { ui.form[d.k] = !ui.form[d.k]; },
   darBaja() { const n = primerNombre(ui.form.nombre); ui.form.activo = false; ui.sheet = null; A.guardarPersona(); if (!ui.form) { ui.ficha = null; toast(`${n} quedó dada de baja. La encontrás en Personas, en "Dadas de baja".`); } },
   darAlta() { const n = primerNombre(ui.form.nombre); ui.form.activo = true; A.guardarPersona(); if (!ui.form) toast(`${n} volvió a estar activa`); },
   /* La hora solo queda cargada cuando se confirma con el botón de abajo de la rueda (aunque sea 12:00).
@@ -500,38 +548,6 @@ const A = {
     saveCfg({ demoOffset: Clock.offsetMin - diaDemo() });
     toast(d.h ? `Reloj de demostración: ${d.h}` : "Volviste a la hora real");
   },
-  async borrarTodo() {
-    await DB.clearAll();
-    Nube.salir();
-    location.reload();
-  },
-
-  /* Datos */
-  async backup() {
-    const data = await DB.dump();
-    const fecha = Date.now();
-    descargar(`ronda-gervital-copia-${today()}.json`, JSON.stringify({ app: "ronda-gervital", version: 1, fecha, data }, null, 1), "application/json");
-    kvSet("ultimaCopia", fecha);
-    if (!window.RONDA_ARTIFACT) toast("Copia descargada. Guardala en un lugar seguro.");
-  },
-  restoreAsk() {
-    const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".json,application/json";
-    inp.onchange = async () => {
-      try {
-        const obj = JSON.parse(await inp.files[0].text());
-        if (obj.app !== "ronda-gervital" || !obj.data) throw 0;
-        ui.form = { restore: obj }; openSheet("restore"); render();
-      } catch (e) { toast("Ese archivo no es una copia de Ronda.", false, "bad"); }
-    };
-    inp.click();
-  },
-  async restoreOk() {
-    const obj = ui.form.restore;
-    await DB.clearAll();
-    for (const s of DB.STORES) if (obj.data[s]?.length) await DB.putMany(s, obj.data[s]);
-    if (Nube.activa) { await Nube.subirTodo(); await Nube.sincronizar(); }
-    location.reload();
-  },
   /* La planilla descargada sale del celular: la baja coordinación. Lleva los cambios de cada registro (correcciones, registros quitados, revisiones). */
   exportCSV() {
     if (!esAdmin()) return;
@@ -557,27 +573,6 @@ const A = {
     const ok = () => toast("Copiado. Pegalo en un archivo o en una planilla.");
     try { navigator.clipboard.writeText(t).then(ok, () => { const ta = $("#expText"); ta && ta.select(); }); } catch (e) { const ta = $("#expText"); ta && ta.select(); }
   },
-  /* Varios celulares */
-  async nubeActivar() {
-    ui.nubeErr = null; ui.nubeOcupada = true; render();
-    try { await Nube.crear(); ui.nubeOcupada = false; toast("Listo: ya podés sumar otros celulares con el link"); }
-    catch (e) { ui.nubeOcupada = false; ui.nubeErr = navigator.onLine ? "No se pudo activar. Probá de nuevo en un rato." : "Necesitás internet para activarlo."; }
-  },
-  nubeCopiar() {
-    const t = Nube.link();
-    try { navigator.clipboard.writeText(t).then(() => toast("Link copiado"), () => { const i = $("#nubeLink"); i && i.select(); }); } catch (e) { const i = $("#nubeLink"); i && i.select(); }
-  },
-  async nubeCompartir() {
-    if (navigator.share) { try { await navigator.share({ title: "Ronda · Gervital", text: "Abrí este link para usar Ronda con el equipo:", url: Nube.link() }); } catch (e) {} }
-    else A.nubeCopiar();
-  },
-  nubeSalir() { Nube.salir(); ui.sheet = null; toast("Este celular dejó de compartir datos. Lo que tiene queda guardado acá."); },
-  async unirOk() {
-    const f = ui.form || {}; ui.nubeErr = null; ui.nubeOcupada = true; render();
-    try { await Nube.unirse(f.unir, true); ui.nubeOcupada = false; ui.sheet = null; ui.form = null; toast(S.staff.length ? "Listo. Entrá con tu usuario." : "Te uniste. Todavía no hay datos cargados."); }
-    catch (e) { ui.nubeOcupada = false; ui.nubeErr = e.message === "red" ? "Necesitás internet para unirte." : "Ese link no funciona. Pedí que te lo manden de nuevo."; }
-  },
-
   /* Alarma con la app cerrada */
   async avisosActivar() {
     ui.nubeErr = null; ui.nubeOcupada = true; render();
@@ -605,6 +600,7 @@ const A = {
   },
   impVolver() { ui.imp.preview = null; },
   impConfirmar() {
+    if (!puedeEditar()) { ui.imp = null; ui.sub = null; return; } // el servidor exige lo mismo
     const pv = ui.imp.preview;
     let nP = 0, nM = 0;
     const byName = new Map(S.personas.map((p) => [sinTildes(p.nombre), p]));
@@ -814,7 +810,7 @@ async function prepararDemo() {
   Clock.offsetMin = diaDemo() + (S.cfg.demoOffset || 0);
   if (!S.staff.length) {
     await cargarEjemplo("u-lucia");
-    for (const [id, usuario, admin] of [["u-lucia", "lucia", true], ["u-martin", "martin", false], ["u-sofia", "sofia", false]]) { const u = staffById(id); if (u) { const { pin, salt, ejemplo, cambiarPin, ...limpio } = u; saveStaff({ ...limpio, usuario, admin }); } }
+    for (const [id, usuario, admin] of [["u-lucia", "lucia", true], ["u-martin", "martin", false], ["u-sofia", "sofia", false]]) { const u = staffById(id); if (u) { saveStaff({ ...u, usuario, admin }); } }
     await loadAll();
     /* La copia para evaluación abre a las 09:00, con una ronda actual a la vista, sea la hora que sea */
     if (EVAL) { const real = new Date(); Clock.offsetMin = diaDemo() + 540 - (real.getHours() * 60 + real.getMinutes()); saveCfg({ demoOffset: Clock.offsetMin - diaDemo() }); }

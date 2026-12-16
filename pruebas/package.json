@@ -1,0 +1,9 @@
+{
+  "name": "ronda-pruebas",
+  "private": true,
+  "description": "Comprobaciones automáticas de Ronda (datos ficticios, servidor local).",
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "axe-core": "4.14.1"
+  }
+}

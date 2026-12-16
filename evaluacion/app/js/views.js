@@ -17,7 +17,7 @@ function vSplash() { return `<div class="splash">${MARK}</div>`; }
 /* Siempre es Gervital. Cada persona entra con el usuario y la contraseña que le dio coordinación.
    Solo la primerísima vez (cuando todavía no hay ninguna cuenta) se crea la de coordinación. */
 function vGate(body) {
-  return `<div class="gate2"><div class="g-top"><img src="${LOGO_BLANCO}" alt="Gervital"><b class="g-nombre">Ronda</b></div><div class="g-card">${body}</div></div>`;
+  return `<main class="gate2"><div class="g-top"><img src="${LOGO_BLANCO}" alt="Gervital"><b class="g-nombre">Ronda</b></div><div class="g-card">${body}</div></main>`;
 }
 function vSetup() {
   const f = ui.form || {};
@@ -51,20 +51,23 @@ function vShell(content) {
   const pend = contarPendientes();
   const bump = typeof vShell.prev === "number" && pend !== vShell.prev; vShell.prev = pend;
   const tabs = [...TABS, { id: "mas", t: "Yo", i: "user" }];
-  const tabBtn = (t, cls) => `<button class="${cls}" data-act="tab" data-tab="${t.id}" aria-label="${t.id === "mas" ? "Perfil" : t.t}${t.id === "hoy" && pend ? `, ${pend} pendientes` : ""}" ${ui.tab === t.id && !ui.sub ? 'aria-current="page"' : ""}>`;
+  const tabBtn = (t, cls) => `<button class="${cls}" data-act="tab" data-tab="${t.id}" ${ui.tab === t.id && !ui.sub ? 'aria-current="page"' : ""}>`;
+  /* El globo con el número es visual; el lector de pantalla lee «Hoy, 6 pendientes» */
+  const globo = (t) => (t.id === "hoy" && pend ? `<span class="badge ${bump ? "bump" : ""}" aria-hidden="true">${pend}</span>` : "");
+  const pendTxt = (t) => (t.id === "hoy" && pend ? `<span class="sr">, ${pend === 1 ? "1 pendiente" : pend + " pendientes"}</span>` : "");
   const demo = Clock.offsetMin !== 0;
   return `
   <div class="shell ${ui.sub === "persona" ? "editando" : ""}">
     <aside class="side">
       ${marca("Gervital")}
-      <nav aria-label="Secciones">${tabs.map((t) => `${tabBtn(t, "nav")}${t.id === "mas" ? avatar(S.user, "xs") : ic(t.i)}${t.id === "mas" ? "Perfil" : t.t}${t.id === "hoy" && pend ? `<span class="badge ${bump ? "bump" : ""}">${pend}</span>` : ""}</button>`).join("")}</nav>
+      <nav aria-label="Secciones">${tabs.map((t) => `${tabBtn(t, "nav")}${t.id === "mas" ? avatar(S.user, "xs") : ic(t.i)}${t.id === "mas" ? "Perfil" : t.t}${pendTxt(t)}${globo(t)}</button>`).join("")}</nav>
       <div class="grow"></div>
       <div class="reloj js-reloj ${demo ? "demo" : ""}"><span class="js-hora">${nowHM()}</span></div>
     </aside>
     <div class="wrap">
-      <main class="page ${ui.tab === "hoy" && !ui.sub ? "" : "narrow"}" id="main">${vDemoBar()}${content}</main>
+      <main class="page ${ui.tab === "hoy" && !ui.sub ? "" : "narrow"}" id="main" tabindex="-1">${vDemoBar()}${content}</main>
     </div>
-    <nav class="tabs" aria-label="Secciones">${[...TABS, { id: "mas", t: "Perfil", i: "user" }].map((t) => `${tabBtn(t, "tab")}<span class="ico">${ic(t.i)}${t.id === "hoy" && pend ? `<span class="badge ${bump ? "bump" : ""}">${pend}</span>` : ""}</span>${t.t}</button>`).join("")}</nav>
+    <nav class="tabs" aria-label="Secciones">${[...TABS, { id: "mas", t: "Perfil", i: "user" }].map((t) => `${tabBtn(t, "tab")}<span class="ico">${ic(t.i)}${globo(t)}</span>${t.t}${pendTxt(t)}</button>`).join("")}</nav>
   </div>`;
 }
 /* Selector de hora en rueda (24 h, minutos de 5 en 5), como en las apps de alarma */
@@ -94,7 +97,7 @@ function vHoy() {
   const rondas = rondasDe(iso);
   const min = nowMin();
   const top = `<header class="hoy-top"><div class="grow"><p class="fecha">${esc(fechaLarga(iso))}</p><h1>Hola, ${esc(primerNombre(S.user.nombre))}</h1></div></header>`;
-  if (!rondas.length) return `<div class="hoy">${top}${vReloj()}<div class="vacio">${ILU.libre()}<h3>Hoy no hay medicación</h3><p>Ninguna de las personas que vienen hoy tiene tomas. Las rondas aparecen solas según los horarios de cada una.</p></div>${vNoVinieron(iso)}</div>`;
+  if (!rondas.length) return `<div class="hoy">${top}${vReloj()}<div class="vacio">${ILU.libre()}<h2>Hoy no hay medicación</h2><p>Ninguna de las personas que vienen hoy tiene tomas. Las rondas aparecen solas según los horarios de cada una.</p></div>${vNoVinieron(iso)}</div>`;
   return vHoyAgenda(rondas, min, top + vReloj() + vSync() + vHero(rondas, min), iso);
 }
 
@@ -173,10 +176,10 @@ function vHero(rondas, min) {
   const nombres = [...new Set(r.items.filter((t) => estado(t) !== "ausente" && abiertaT(t)).map((t) => primerNombre(t.p.nombre)))];
   const quien = nombres.length > 1 ? nombres.slice(0, -1).join(", ") + " y " + nombres[nombres.length - 1] : nombres[0] || "";
   const hace = tarde && mins(r.hora) < min ? `hace ${durTxt(min - mins(r.hora))}` : x.e === "proxima" ? `en ${durTxt(mins(r.hora) - min)}` : "";
-  return `<button class="prox-card ${tarde ? "tarde" : x.e === "proxima" ? "proxima" : ""}" data-act="irRonda" data-h="${r.hora}" aria-label="${RONDA_TXT[x.e]}, ${r.hora}${hace ? ", " + hace : ""}. ${esc(quien)}">
+  return `<button class="prox-card ${tarde ? "tarde" : x.e === "proxima" ? "proxima" : ""}" data-act="irRonda" data-h="${r.hora}">
     ${tarde ? "" : vCapsulas()}
-    <span class="prox-k">${tarde ? ic("alert", "s") : ""}${RONDA_TXT[x.e]}</span>
-    <span class="prox-fila"><b class="prox-t num">${r.hora}</b>${tarde && hace ? `<span class="prox-hace">${hace}</span>` : ""}</span>
+    <span class="prox-k">${tarde ? ic("alert", "s") : ""}${RONDA_TXT[x.e]}</span><span class="sr">, </span>
+    <span class="prox-fila"><b class="prox-t num">${r.hora}</b>${tarde && hace ? `<span class="sr">, </span><span class="prox-hace">${hace}</span>` : hace ? `<span class="sr">, ${hace}</span>` : ""}</span><span class="sr">. </span>
     <span class="prox-n">${esc(quien)}</span>
   </button>`;
 }
@@ -232,7 +235,7 @@ function vPaciente(g, st, i) {
     /* Un remedio registrado se toca para corregirlo. Uno pendiente solo se toca cuando hay varios (para registrar ese solo);
        si es el único, las acciones son los tres botones de abajo. Nunca queda registrado sin confirmar. */
     if (hecho) return `<li class="hecho ${e}"><button class="md" data-act="sheet" data-s="editreg" data-id="${t.id}">${cuerpo}</button></li>`;
-    if (pend.length > 1 && !temprano) return `<li><button class="md" data-act="sheet" data-s="otra" data-id="${t.id}" data-ids="${t.id}" aria-label="${esc(t.m.nombre)}: registrar solo este">${cuerpo}<span class="md-go" aria-hidden="true">${ic("chevR", "s")}</span></button></li>`;
+    if (pend.length > 1 && !temprano) return `<li><button class="md" data-act="sheet" data-s="otra" data-id="${t.id}" data-ids="${t.id}" >${cuerpo}<span class="sr">. Registrar solo este remedio</span><span class="md-go" aria-hidden="true">${ic("chevR", "s")}</span></button></li>`;
     return `<li><div class="md">${cuerpo}</div></li>`;
   }).join("");
   const nota = p.notas ? `<span class="pc-nota">${esc(p.notas)}</span>` : "";
@@ -285,7 +288,7 @@ function agrupar(tomas) {
 function vNoVinieron(iso) {
   const no = S.personas.filter((p) => asisteEl(p, iso) && ausente(iso, p.id));
   if (!no.length) return "";
-  return `<div class="sec-t"><h3>No vinieron</h3><span>${no.length}</span></div>
+  return `<div class="sec-t"><h2>No vinieron</h2><span>${no.length}</span></div>
     <div class="tomas">${no.map((p) => `<div class="tm">${avatar(p, "sm")}<span class="grow tx"><b>${esc(p.nombre)}</b></span><button class="mini" data-act="ausencia" data-pid="${p.id}">Corregir: sí vino</button></div>`).join("")}</div>`;
 }
 
@@ -296,7 +299,7 @@ function vSinPersonas() {
     <div class="pasos">
       <button class="paso" data-act="nuevaPersona"><span class="n">1</span><span class="grow"><b>Agregar personas</b><small>Y su medicación con horario</small></span>${ic("chevR", "s")}</button>
       <button class="paso" data-act="sub" data-sub="equipo"><span class="n ${cuid ? "ok" : ""}">${cuid ? ic("check", "s") : "2"}</span><span class="grow"><b>Crear usuarios del equipo</b><small>${cuid ? plural(cuid, "usuario creado", "usuarios creados") : "Usuario y contraseña para cada una"}</small></span>${ic("chevR", "s")}</button>
-    </div>` : `<div class="vacio">${ILU.personas()}<h3>Todavía no hay personas cargadas</h3><p>Pedile a coordinación que las agregue.</p></div>`}</div>`;
+    </div>` : `<div class="vacio">${ILU.personas()}<h2>Todavía no hay personas cargadas</h2><p>Pedile a coordinación que las agregue.</p></div>`}</div>`;
 }
 
 /* ---------- PERSONAS ---------- */
@@ -325,7 +328,7 @@ function vPersonas() {
       const ms = medsDe(p.id);
       const hs = horasDe(p);
       return `<button class="li" data-act="ficha" data-pid="${p.id}">${avatar(p)}<span class="grow"><span class="t">${esc(p.nombre)}</span><span class="d" style="display:block">${esc(diasTexto(p.dias))}</span><span class="d" style="display:block">${ms.length ? `${plural(ms.length, "medicamento")} · ${hs.join(", ")}` : "Sin medicación cargada"}</span></span>${ic("chevR", "s chev")}</button>`;
-    }).join("")}</div>` : `<div class="empty">${q ? ILU.buscar() : ILU.personas()}<h3>${q ? "No encontramos a nadie con ese nombre" : !F.act ? "No hay personas dadas de baja" : dia ? `El ${DIA_NOMBRE[dia].toLowerCase()} no viene nadie` : "Todavía no hay personas"}</h3>${q ? `<button class="btn line" data-act="limpiarBusqueda">Borrar la búsqueda</button>` : ""}${F.act && !q && !dia ? `<p>Agregá a la primera o importá la planilla.</p><button class="btn sec" data-act="sub" data-sub="importar">${ic("sheet")} Importar planilla</button>` : ""}</div>`}
+    }).join("")}</div>` : `<div class="empty">${q ? ILU.buscar() : ILU.personas()}<h2>${q ? "No encontramos a nadie con ese nombre" : !F.act ? "No hay personas dadas de baja" : dia ? `El ${DIA_NOMBRE[dia].toLowerCase()} no viene nadie` : "Todavía no hay personas"}</h2>${q ? `<button class="btn line" data-act="limpiarBusqueda">Borrar la búsqueda</button>` : ""}${F.act && !q && !dia ? (puedeEditar() ? `<p>Agregá a la primera o importá la planilla.</p><button class="btn sec" data-act="sub" data-sub="importar">${ic("sheet")} Importar planilla</button>` : `<p>Las personas y su medicación las carga coordinación.</p>`) : ""}</div>`}
     ${F.act && ina.length ? `<button class="link small" style="margin-top:18px" data-act="pfAct" data-v="0">Ver dadas de baja (${ina.length})</button>` : ""}`;
 }
 
@@ -339,7 +342,7 @@ function vFicha() {
   const aus = ausente(iso, p.id);
   const ult = [...S.reg.values()].filter((r) => r.pid === p.id && (r.estado === "dada" || r.estado === "nodada")).sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora)).slice(0, 5);
   return `<div class="drawer-scrim" data-act="closeFicha"></div>
-  <aside class="drawer" role="dialog" aria-modal="true" tabindex="-1" aria-label="Ficha de ${esc(p.nombre)}">
+  <div class="drawer" role="dialog" aria-modal="true" tabindex="-1" aria-label="Ficha de ${esc(p.nombre)}">
     <div class="grab"></div>
     <div class="dh">${avatar(p, "lg")}<div class="grow"><h2 class="h2">${esc(p.nombre)}</h2><div class="muted small">${esc(diasTexto(p.dias))}</div>
       <div style="margin-top:6px">${p.activo === false ? '<span class="st ausente">Dada de baja</span>' : !viene ? '<span class="st ausente">Hoy no viene</span>' : aus ? '<span class="st ausente">Hoy no vino</span>' : '<span class="st dada">Hoy viene</span>'}</div></div>
@@ -354,7 +357,7 @@ function vFicha() {
       </div>
       ${p.activo !== false && viene ? `<button class="link small" style="margin-top:12px" data-act="verHist" data-pid="${p.id}">Ver todo su historial</button>` : ""}
     </div>
-  </aside>`;
+  </div>`;
 }
 
 /* Edición de persona */
@@ -414,7 +417,7 @@ function vHistorial() {
       <div class="list">${del.map((x) => x.e === "ausencia"
         ? `<div class="hrow"><span class="hh">—</span><span><b>${esc(x.p.nombre)}</b><div class="x">${x.a.motivo ? esc(x.a.motivo) + " · " : ""}marcó ${esc(primerNombre(staffNombre(x.a.por)))}</div></span><span class="st ausencia">No vino</span></div>`
         : `<button class="hrow" data-act="sheet" data-s="editreg" data-id="${x.id}"><span class="hh">${esc(x.hora)}${!fueQuitado(x.r) && x.r?.horaReal && x.r.horaReal !== x.hora ? `<small>a las ${esc(x.r.horaReal)}</small>` : ""}</span><span><b>${esc(x.p.nombre)}</b><div class="x">${esc(x.m.nombre)} ${esc(x.m.dosis || "")}${fueQuitado(x.r) ? "" : `${x.r?.por ? ` · ${esc(primerNombre(staffNombre(x.r.por)))}` : ""}${x.r?.motivo ? ` · ${esc(x.r.motivo)}` : ""}${x.r?.ediciones?.length ? " · corregida" : ""}`}</div></span>${x.r?.conflicto?.length ? `<span class="st conflicto">${dobleDada(x.r) ? "Posible doble toma" : "Dos registros"}</span>` : x.r?.revision?.resultado === "dos" ? `<span class="st conflicto">Dos tomas</span>` : x.e === "quitado" ? "" : `<span class="st ${x.e}">${ESTADO_TXT[x.e]}</span>`}${fueQuitado(x.r) ? vQuitado(x.r) : ""}</button>`).join("")}</div>`;
-    }).join("") : `<div class="empty">${ILU.historial()}<h3>No hay registros en este período</h3><p>Cuando registren tomas en Hoy, van a aparecer acá.</p></div>`}`;
+    }).join("") : `<div class="empty">${ILU.historial()}<h2>No hay registros en este período</h2><p>Cuando registren tomas en Hoy, van a aparecer acá.</p></div>`}`;
 }
 
 /* ---------- YO (cuenta y ajustes) ---------- */
@@ -424,7 +427,7 @@ function vMas() {
   const nativa = !!window.RONDA_NATIVA;
   return `
     <div class="pagehead"><div><h1 class="h1">Perfil</h1></div></div>
-    <div class="perfil">${avatar(u, "xl")}<h2>${esc(u.nombre)}</h2><p>@${esc(u.usuario || "")} · ${u.admin ? "Coordinación" : "Equipo"}</p></div>
+    <div class="perfil">${avatar(u, "xl")}<h2>${esc(u.nombre)}</h2><p>${u.usuario ? "@" + esc(u.usuario) + " · " : ""}${u.admin ? "Coordinación" : "Equipo"}</p></div>
     ${u.admin ? `<div class="grupo"><div class="list">
       ${li("sub", "equipo", "Usuarios del equipo", plural(S.staff.filter((x) => x.activo !== false).length, "usuario"), 'data-sub="equipo"')}
       ${li("sub", "ajustes", "Alarmas y tiempos", "", 'data-sub="ajustes"')}
@@ -458,11 +461,11 @@ function vDemoCaja() {
 /* Usuarios del equipo */
 function vEquipo() {
   const act = S.staff.filter((u) => u.activo !== false), ina = S.staff.filter((u) => u.activo === false);
-  const fila = (u) => `<button class="li" data-act="sheet" data-s="miembro" data-uid="${u.id}">${avatar(u)}<span class="grow"><span class="t">${esc(u.nombre)}${u.id === S.user.id ? " (vos)" : ""}</span><span class="d" style="display:block">@${esc(u.usuario || "sin usuario")}${u.admin ? " · Coordinación" : ""}</span></span>${ic("chevR", "s chev")}</button>`;
+  const fila = (u) => `<button class="li" data-act="sheet" data-s="miembro" data-uid="${u.id}">${avatar(u)}<span class="grow"><span class="t">${esc(u.nombre)}${u.id === S.user.id ? " (vos)" : ""}</span><span class="d" style="display:block">${u.usuario ? "@" + esc(u.usuario) : "Sin usuario"}${u.admin ? " · Coordinación" : ""}</span></span>${ic("chevR", "s chev")}</button>`;
   return `
     <div class="subhead"><button class="iconbtn" data-act="back" aria-label="Volver">${ic("chevL")}</button><h1 class="h2">Usuarios</h1><button class="btn sm" data-act="sheet" data-s="miembro">${ic("plus", "s")} Nuevo</button></div>
     <div class="list">${act.map(fila).join("")}</div>
-    ${ina.length ? `<div class="sec-t" style="margin-top:22px"><h3>Sin acceso</h3><span>${ina.length}</span></div><div class="list">${ina.map(fila).join("")}</div>` : ""}`;
+    ${ina.length ? `<div class="sec-t" style="margin-top:22px"><h2>Sin acceso</h2><span>${ina.length}</span></div><div class="list">${ina.map(fila).join("")}</div>` : ""}`;
 }
 
 /* Ajustes */
@@ -573,7 +576,8 @@ function vSheet() {
         <button class="opt" data-act="sheet" data-s="nodio" ${dI}>${ic("nodio")}<span class="grow">No se ${ids.length > 1 ? "las" : "la"} di<small>Se negó, estaba descansando, no había…</small></span>${ic("chevR", "s")}</button>
         <button class="opt" data-act="sheet" data-s="cuando" ${dI}>${ic("clock")}<span class="grow">Se ${ids.length > 1 ? "las" : "la"} di a otra hora</span>${ic("chevR", "s")}</button>
         ${T.fecha === today() && estado(T) !== "sinreg" ? `<div class="eyebrow">Recordarme en</div>
-        <div class="timepick tres">${[10, 30, 60].map((n) => `<button class="opt" data-act="posponer" ${dI} data-n="${n}">${n === 60 ? "1 hora" : n + " min"}</button>`).join("")}</div>` : ""}
+        <div class="timepick tres">${[10, 30, 60].map((n) => `<button class="opt" data-act="posponer" ${dI} data-n="${n}">${n === 60 ? "1 hora" : n + " min"}</button>`).join("")}</div>
+        ${(() => { const rec = [...new Set(Ts.filter((x) => x.r?.estado === "pospuesta" && x.r.posp).map((x) => x.r.posp))].sort(); return rec.length ? `<button class="opt" data-act="quitarRecordatorio" ${dI}>${ic("x")}<span class="grow">Quitar el recordatorio<small>Estaba puesto para las ${esc(rec.join(" y "))}</small></span></button>` : ""; })()}` : ""}
         ${ids.length > 1 ? `<div class="eyebrow">Le di solo una</div>${Ts.map((x) => `<div class="opt solo"><span class="grow"><b>${esc(x.m.nombre)}</b> ${esc(x.m.dosis || "")}</span><button class="a-dar sm" data-act="dar" data-id="${x.id}">${ic("check", "s")}Se la di</button></div>`).join("")}` : ""}
       </div>`;
       break;
@@ -623,7 +627,7 @@ function vSheet() {
         ${f.estado === "dada" ? `<label class="field"><span>Hora en que se dio</span><input type="time" data-f="horaReal" value="${esc(f.horaReal || "")}"></label>` : ""}
         ${f.estado === "nodada" ? `<label class="field"><span>Motivo</span><select data-f="motivo"><option value="">Elegí un motivo</option>${MOTIVOS.map((m) => `<option ${f.motivo === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>` : ""}
         <label class="field"><span>Nota (opcional)</span><input type="text" data-f="nota" value="${esc(f.nota || "")}"></label>
-        ${esFinal(T.r) || ed.length ? `<div class="audit">${T.r.estado === "anulada" ? "El registro de esta toma se quitó." : `Registrada por <b>${esc(staffNombre(T.r.por))}</b>${T.r.ts ? ` el ${esc(tsTexto(T.r.ts))}` : ""}.${T.r.porSrv && T.r.porSrv !== T.r.por ? ` Llegó al servidor desde la sesión de <b>${esc(staffNombre(T.r.porSrv))}</b>${T.r.tsSrv ? ` el ${esc(tsTexto(T.r.tsSrv))}` : ""}.` : ""}`}${ed.map((x) => `<br>${x.accion === "anulada" ? "Registro quitado" + (x.motivo ? ` (${esc(x.motivo.toLowerCase())})` : "") : x.accion === "conflicto" ? "Revisada (había dos registros)" : x.accion === "revision" ? (x.resultado === "dos" ? "Coordinación revisó: se le dio dos veces." : "Coordinación revisó: fue una sola toma, anotada dos veces.") + (x.nota ? ` Nota: ${esc(x.nota)}.` : "") + " Revisada" : "Corregida"} por <b>${esc(staffNombre(x.por))}</b> el ${esc(tsTexto(x.ts))} (antes: ${esc(vHuella(x.antes))}${(x.descartado || []).filter((v) => v.por !== x.antes.por || v.horaReal !== x.antes.horaReal).map((v) => `; se descartó: ${esc(vHuella(v))}`).join("")}).`).join("")}</div>` : `<div class="audit">${e === "sinreg" ? "Esta toma quedó sin registrar. Si sabés qué pasó, completalo ahora: va a quedar anotado que lo registraste más tarde." : "Todavía no se registró."}</div>`}${vQuien()}`;
+        ${esFinal(T.r) || ed.length ? `<div class="audit">${!esFinal(T.r) ? (T.r.estado === "anulada" || T.r.quitado ? "El registro de esta toma se quitó." : "Todavía no se registró.") : `Registrada por <b>${esc(staffNombre(T.r.por))}</b>${T.r.ts ? ` el ${esc(tsTexto(T.r.ts))}` : ""}.${T.r.porSrv && T.r.porSrv !== T.r.por ? ` Llegó al servidor desde la sesión de <b>${esc(staffNombre(T.r.porSrv))}</b>${T.r.tsSrv ? ` el ${esc(tsTexto(T.r.tsSrv))}` : ""}.` : ""}`}${ed.map((x) => `<br>${x.accion === "anulada" ? "Registro quitado" + (x.motivo ? ` (${esc(x.motivo.toLowerCase())})` : "") : x.accion === "conflicto" ? "Revisada (había dos registros)" : x.accion === "revision" ? (x.resultado === "dos" ? "Coordinación revisó: se le dio dos veces." : "Coordinación revisó: fue una sola toma, anotada dos veces.") + (x.nota ? ` Nota: ${esc(x.nota)}.` : "") + " Revisada" : "Corregida"} por <b>${esc(staffNombre(x.por))}</b> el ${esc(tsTexto(x.ts))} (antes: ${esc(vHuella(x.antes))}${(x.descartado || []).filter((v) => v.por !== x.antes.por || v.horaReal !== x.antes.horaReal).map((v) => `; se descartó: ${esc(vHuella(v))}`).join("")}).`).join("")}</div>` : `<div class="audit">${e === "sinreg" ? "Esta toma quedó sin registrar. Si sabés qué pasó, completalo ahora: va a quedar anotado que lo registraste más tarde." : "Todavía no se registró."}</div>`}${vQuien()}`;
       acts = `${puedeQuitar(T) ? `<button class="btn line" data-act="borrarReg" data-id="${T.id}">Quitar registro</button>` : `<button class="btn line" data-act="closeSheet">Cancelar</button>`}<button class="btn" data-act="guardarEdit" data-id="${T.id}" ${!f.estado || (f.estado === "dada" && !f.horaReal) ? "disabled" : ""}>Guardar</button>`;
       break;
     }
@@ -675,23 +679,6 @@ function vSheet() {
       body = `<div class="aviso info">${ic("bell")}<div><b>Este celular deja de avisar las rondas</b><p>Hasta que alguien entre con su usuario, acá no suena ninguna alarma. Para volver a entrar hace falta internet.</p></div></div>
         ${n ? `<div class="aviso warn" style="margin-top:10px">${ic("alert")}<div><b>Hay ${que} sin enviar</b><p>${navigator.onLine === false || Nube.estado === "sinred" ? "Este celular está sin conexión. " : ""}${n === 1 ? "Queda guardado" : "Quedan guardados"} en este celular y ${n === 1 ? "se envía" : "se envían"} cuando alguien del equipo entre con internet. Hasta entonces los otros celulares no ${n === 1 ? "lo" : "los"} ven.</p></div></div>` : ""}`;
       acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="logoutOk">${ic("logout", "s")} Cerrar sesión</button>`;
-      break;
-    }
-    case "pmenu": {
-      const p = persona(sh.pid); const aus = ausente(today(), p.id);
-      title = p.nombre;
-      body = `<div class="opts">
-        <button class="opt" data-act="ausencia" data-pid="${p.id}"><span class="oi mute">${ic(aus ? "vino" : "ausente")}</span><span class="grow">${aus ? "Sí vino hoy" : "No vino hoy"}<small>${aus ? "Vuelven a aparecer sus tomas" : "Sus tomas de hoy no suenan ni quedan pendientes"}</small></span></button>
-        <button class="opt" data-act="ficha" data-pid="${p.id}"><span class="oi">${ic("note")}</span><span class="grow">Ver ficha</span>${ic("chevR")}</button>
-        ${puedeEditar() ? `<button class="opt" data-act="editarPersona" data-pid="${p.id}"><span class="oi">${ic("edit")}</span><span class="grow">Editar medicación y datos</span>${ic("chevR")}</button>` : ""}
-      </div>`;
-      break;
-    }
-    case "resp": {
-      const R = responsableHoy();
-      title = "¿Quién da la medicación hoy?"; sub = "Si la responsable habitual no vino, la responsabilidad pasa a ser de todos.";
-      body = `<div class="opts">${S.staff.filter((u) => u.activo !== false).map((u) => `<button class="opt" data-act="setResp" data-v="${u.id}" aria-pressed="${R.u?.id === u.id}">${avatar(u, "sm")}<span class="grow">${esc(u.nombre)}<small>${esc(u.rol || "")}${u.id === S.cfg.responsableHabitual ? " · responsable habitual" : ""}</small></span>${R.u?.id === u.id ? ic("check") : ""}</button>`).join("")}
-        <button class="opt" data-act="setResp" data-v="compartida" aria-pressed="${R.tipo === "compartida"}"><span class="oi">${ic("equipo")}</span><span class="grow">Entre todos<small>Cualquiera del equipo registra las tomas</small></span>${R.tipo === "compartida" ? ic("check") : ""}</button></div>`;
       break;
     }
     case "med": {
@@ -763,32 +750,6 @@ function vSheet() {
       acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn danger" data-act="darBaja">${ic("ausente", "s")} Dar de baja</button>`;
       break;
     }
-    case "nube": {
-      title = "Usar en varios celulares";
-      if (!Nube.activa) {
-        sub = "Así todo el equipo ve las mismas personas, medicación y registros, y la alarma puede sonar con la app cerrada.";
-        body = `<div class="stack">
-          <div class="row top"><span class="ic-c">${ic("phone")}</span><div><b>Se sube lo que hay en este celular</b><div class="muted small">Después compartís un link y cada celular del equipo se une con él.</div></div></div>
-          <div class="row top"><span class="ic-c">${ic("shield")}</span><div><b>Solo entra quien tiene el link</b><div class="muted small">Pasalo solo al equipo del centro. Cada persona igual entra con su usuario y su contraseña.</div></div></div>
-        </div>${ui.nubeErr ? `<p class="err" role="alert">${esc(ui.nubeErr)}</p>` : ""}`;
-        acts = esAdmin() ? `<button class="btn line" data-act="closeSheet">Ahora no</button><button class="btn" data-act="nubeActivar" ${ui.nubeOcupada ? "disabled" : ""}>${ui.nubeOcupada ? "Activando…" : "Activar"}</button>` : `<p class="muted small">Lo activa coordinación.</p>`;
-      } else {
-        sub = "Para sumar otro celular, mandale este link y que lo abra. Después entra con su usuario.";
-        body = `<div class="linkbox"><input type="text" readonly value="${esc(Nube.link())}" id="nubeLink" aria-label="Link para sumar celulares"></div>
-          <div class="row" style="gap:8px;margin-top:10px"><button class="btn sec grow" data-act="nubeCompartir">${ic("phone", "s")} Compartir link</button><button class="btn line grow" data-act="nubeCopiar">Copiar</button></div>
-          <p class="faint small" style="margin-top:12px">En iPhone: si ya tiene la app instalada, que la abra, toque <b>Ya usamos Ronda en otro celular</b> y pegue el link.</p>`;
-        acts = `<button class="btn line" data-act="nubeSalir">Desconectar este celular</button><button class="btn" data-act="closeSheet">Listo</button>`;
-      }
-      break;
-    }
-    case "unir": {
-      title = "Unirme al equipo"; sub = "Pegá el link que te pasaron desde otro celular que ya usa Ronda.";
-      body = `<label class="field"><span>Link o código</span><input type="text" data-f="unir" value="${esc(f.unir || "")}" placeholder="https://…#centro=…" autocapitalize="off" autocomplete="off"></label>
-        ${S.staff.length ? `<div class="aviso warn">${ic("alert")}<div>Este celular ya tiene datos. Se reemplazan por los del equipo.</div></div>` : ""}
-        ${ui.nubeErr ? `<p class="err" role="alert">${esc(ui.nubeErr)}</p>` : ""}`;
-      acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="unirOk" ${ui.nubeOcupada || !leerClave(f.unir) ? "disabled" : ""}>${ui.nubeOcupada ? "Uniendo…" : "Unirme"}</button>`;
-      break;
-    }
     case "avisos": {
       title = "Alarma con la app cerrada";
       const perm = typeof Notification !== "undefined" ? Notification.permission : "na";
@@ -798,8 +759,8 @@ function vSheet() {
         body = `<div class="aviso">${ic("install")}<div><b>${esIOS() ? "En iPhone" : "En este celular"}</b><p>${esIOS() ? "Abrí el link en Safari, tocá Compartir y elegí “Agregar a inicio”. Después abrí Ronda desde ese ícono y volvé acá." : "Este navegador no permite avisos con la app cerrada. Probá con Chrome."}</p></div></div>`;
       } else if (!Nube.activa) {
         sub = "La alarma con la app cerrada la manda el servidor del equipo.";
-        body = `<div class="aviso info">${ic("info")}<div>Primero hay que activar <b>Usar en varios celulares</b>.</div></div>`;
-        acts = `<button class="btn line" data-act="closeSheet">Cerrar</button><button class="btn" data-act="sheet" data-s="nube">Activar varios celulares</button>`;
+        body = `<div class="aviso info">${ic("info")}<div>Este celular no está conectado al servidor del equipo. Cerrá sesión y volvé a entrar con tu usuario.</div></div>`;
+        acts = `<button class="btn" data-act="closeSheet">Cerrar</button>`;
       } else if (perm === "denied") {
         sub = "Los avisos están bloqueados para Ronda.";
         body = `<div class="aviso warn">${ic("alert")}<div>${esIOS() ? "Andá a Ajustes del iPhone → Notificaciones → Ronda y activá “Permitir notificaciones”." : "Activalos desde la configuración del navegador, en Notificaciones."}</div></div>`;
@@ -817,20 +778,10 @@ function vSheet() {
       }
       break;
     }
-    case "borrar":
-      title = "¿Borrar todos los datos?"; sub = "Se borran personas, medicación, equipo e historial de este dispositivo. No se puede deshacer.";
-      body = `<p class="muted small">Si querés conservarlos, primero hacé una copia de seguridad.</p><label class="field"><span>Escribí BORRAR para confirmar</span><input type="text" data-f="conf" value="${esc(f.conf || "")}" autocapitalize="characters"></label>`;
-      acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn danger" data-act="borrarTodo" ${String(f.conf || "").trim().toUpperCase() === "BORRAR" ? "" : "disabled"}>${ic("trash", "s")} Borrar todo</button>`;
-      break;
     case "export":
       title = "Copiar los datos"; sub = "En esta vista previa no se pueden descargar archivos. Copiá el contenido y pegalo en un archivo. En la app instalada se descarga directo.";
       body = `<textarea id="expText" readonly rows="8" style="font-size:13px;font-family:ui-monospace,monospace">${esc(f.exp.contenido)}</textarea><p class="faint xs">${esc(f.exp.nombre)}</p>`;
       acts = `<button class="btn line" data-act="closeSheet">Cerrar</button><button class="btn" data-act="copiarExport">Copiar</button>`;
-      break;
-    case "restore":
-      title = "¿Restaurar esta copia?"; sub = `Copia del ${esc(f.restore?.fecha ? tsTexto(f.restore.fecha) : "—")}: ${plural(f.restore?.data?.personas?.length || 0, "persona")}, ${plural(f.restore?.data?.registros?.length || 0, "registro")}.`;
-      body = `<div class="aviso warn">${ic("alert")}<div>Reemplaza todos los datos que hay ahora en este dispositivo.</div></div>`;
-      acts = `<button class="btn line" data-act="closeSheet">Cancelar</button><button class="btn" data-act="restoreOk">Restaurar</button>`;
       break;
   }
   return `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1"><div class="grab"></div>
@@ -860,5 +811,5 @@ function vAlarm() {
 
 function vToast() {
   if (!ui.toast) return "";
-  return `<div class="toast ${ui.toast.kind || ""}" role="status" aria-live="polite"><span class="t-ic" aria-hidden="true">${ic(ui.toast.kind === "bad" ? "alert" : ui.toast.kind === "info" ? "info" : "check", "s")}</span><div class="grow">${esc(ui.toast.msg)}</div>${ui.toast.undo ? `<button class="btn sm" data-act="undo">${ic("undo", "s")} Deshacer</button>` : ""}</div>`;
+  return `<div class="toast ${ui.toast.kind || ""}"><span class="t-ic" aria-hidden="true">${ic(ui.toast.kind === "bad" ? "alert" : ui.toast.kind === "info" ? "info" : "check", "s")}</span><div class="grow">${esc(ui.toast.msg)}</div>${ui.toast.undo ? `<button class="btn sm" data-act="undo">${ic("undo", "s")} Deshacer</button>` : ""}</div>`;
 }

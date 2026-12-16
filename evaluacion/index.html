@@ -9,7 +9,7 @@
 <style>
 @font-face{font-family:Figtree;src:url(app/fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
 *{box-sizing:border-box;margin:0}
-body{font-family:Figtree,system-ui,sans-serif;color:#2A1219;background:#fff;line-height:1.45;font-size:18px}
+body{font-family:Figtree,system-ui,sans-serif;color:#3A1626;background:#fff;line-height:1.45;font-size:18px}
 main{max-width:1040px;margin:0 auto;padding:56px 24px 80px}
 .top{display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end;border-bottom:1px solid #D6C8BC;padding-bottom:40px}
 h1{font-size:clamp(56px,11vw,128px);line-height:.92;letter-spacing:-.04em;font-weight:600;color:#46182C}
@@ -22,12 +22,12 @@ p{max-width:38em}
 .entrar a b{display:block;font-size:30px;letter-spacing:-.02em;font-weight:600;line-height:1.1}
 .entrar a span{display:block;margin-top:10px;font-size:17px}
 .a1{background:#5B1E36;color:#fff}.a2{background:#F3E4EA;color:#46182C}
-.entrar a:focus-visible,a:focus-visible{outline:3px solid #F3C11B;outline-offset:3px}
+.entrar a:focus-visible,a:focus-visible{outline:3px solid #5B1E36;outline-offset:3px}
 table{border-collapse:collapse;width:100%;margin-top:8px}
 th,td{text-align:left;padding:14px 16px 14px 0;border-top:1px solid #E9DED4;vertical-align:top}
 th{font-weight:600;white-space:nowrap;width:1%;color:#5B1E36;font-variant-numeric:tabular-nums}
 td b{color:#46182C}
-.nota{background:#FAF4EE;border-radius:16px;padding:20px 24px;margin-top:24px;max-width:none}
+.nota{background:#FAF5F0;border-radius:16px;padding:20px 24px;margin-top:24px;max-width:none}
 .pie{margin-top:64px;padding-top:20px;border-top:1px solid #D6C8BC;font-size:15px;color:#5C4A4E;max-width:none}
 a{color:#5B1E36}
 @media(max-width:700px){.top{grid-template-columns:1fr}.cap{display:none}.entrar{grid-template-columns:1fr}th{white-space:normal}}
@@ -65,10 +65,9 @@ a{color:#5B1E36}
   <p>En <b>Perfil</b>, «Empezar de nuevo» borra lo que registraste y vuelve a cargar los datos de ejemplo. También alcanza con abrir esta página en una ventana privada.</p>
 
   <h2>Qué no muestra esta demostración</h2>
-  <p>Acá no hay servidor. El uso desde dos celulares a la vez, el ingreso con usuario y contraseña y la alarma con el celular bloqueado se ven en el video de funcionamiento y en la app de prueba para Android.</p>
-  <p style="margin-top:12px"><!--ENLACES-->Video de funcionamiento y app de prueba para Android: los enlaces se agregan al publicar.</p>
+  <p>Acá no hay servidor, así que no se prueban el ingreso con usuario y contraseña, el uso desde dos celulares a la vez ni la alarma con el celular bloqueado. Esas partes se comprobaron con pruebas automáticas sobre un servidor de prueba con datos ficticios. Todavía no se probaron en los celulares del centro ni con el equipo de Gervital.</p>
 
-  <p class="pie">Ronda registra lo que informa una cuidadora y recuerda lo que falta registrar. No comprueba que una persona haya recibido la medicación, no prescribe y no cambia indicaciones médicas. Prototipo en validación con Gervital, centro diurno. Proyecto Integrador · María Paz Cioli · Licenciatura en Diseño Multimedia · Universidad ORT Uruguay · 2027.</p>
+  <p class="pie">Ronda registra lo que informa una cuidadora y recuerda lo que falta registrar. No comprueba que una persona haya recibido la medicación, no prescribe y no cambia indicaciones médicas. Prototipo académico desarrollado con Gervital, centro diurno. No está en uso en el centro: la validación con su equipo está pendiente. Proyecto Integrador · María Paz Cioli · Licenciatura en Diseño Multimedia · Universidad ORT Uruguay · 2027.</p>
 </main>
 </body>
 </html>
